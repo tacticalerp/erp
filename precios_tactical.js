@@ -476,6 +476,58 @@ function tacticalCostoAcabadosCustom(seleccionados, areaM2, cantidad){
 const PRECIOS_IMAN_C5_LAMINA_COP = (TACTICAL_PRECIOS_OVERRIDE.imanC5Lamina != null) ? TACTICAL_PRECIOS_OVERRIDE.imanC5Lamina : 12000;
 const PRECIOS_CORTE_LASER_IMAN_COP = (TACTICAL_PRECIOS_OVERRIDE.corteLaserIman != null) ? TACTICAL_PRECIOS_OVERRIDE.corteLaserIman : 500;
 
+/* ---- ROMPECABEZAS PERSONALIZADOS (venta directa, B2C) -- Conde 2026-11-28 ----
+   Costo por unidad para el indicador "¿Cuánto me deja cada rompecabezas personalizado?". Valores dados por Conde; los que no
+   dio (costo del minuto de diseño y comercial) arrancan en la mano de obra de planta del ERP ($125/min). Editables en el Panel. */
+const PRECIOS_B2C = {
+  b2cPlotterM2: (TACTICAL_PRECIOS_OVERRIDE.b2cPlotterM2 != null) ? TACTICAL_PRECIOS_OVERRIDE.b2cPlotterM2 : 20000,
+  b2cBaseLamina: (TACTICAL_PRECIOS_OVERRIDE.b2cBaseLamina != null) ? TACTICAL_PRECIOS_OVERRIDE.b2cBaseLamina : 14000,
+  b2cMermaPct: (TACTICAL_PRECIOS_OVERRIDE.b2cMermaPct != null) ? TACTICAL_PRECIOS_OVERRIDE.b2cMermaPct : 10,
+  b2cCorteMinuto: (TACTICAL_PRECIOS_OVERRIDE.b2cCorteMinuto != null) ? TACTICAL_PRECIOS_OVERRIDE.b2cCorteMinuto : 480,
+  b2cCorteMinimo: (TACTICAL_PRECIOS_OVERRIDE.b2cCorteMinimo != null) ? TACTICAL_PRECIOS_OVERRIDE.b2cCorteMinimo : 3000,
+  b2cCorteMin1000: (TACTICAL_PRECIOS_OVERRIDE.b2cCorteMin1000 != null) ? TACTICAL_PRECIOS_OVERRIDE.b2cCorteMin1000 : 30,
+  b2cLimpiezaMin30: (TACTICAL_PRECIOS_OVERRIDE.b2cLimpiezaMin30 != null) ? TACTICAL_PRECIOS_OVERRIDE.b2cLimpiezaMin30 : 4,
+  b2cLimpiezaMin1000: (TACTICAL_PRECIOS_OVERRIDE.b2cLimpiezaMin1000 != null) ? TACTICAL_PRECIOS_OVERRIDE.b2cLimpiezaMin1000 : 30,
+  b2cManoObraMinuto: (TACTICAL_PRECIOS_OVERRIDE.b2cManoObraMinuto != null) ? TACTICAL_PRECIOS_OVERRIDE.b2cManoObraMinuto : 125,
+  b2cDisenoMinChico: (TACTICAL_PRECIOS_OVERRIDE.b2cDisenoMinChico != null) ? TACTICAL_PRECIOS_OVERRIDE.b2cDisenoMinChico : 5,
+  b2cDisenoMinGrande: (TACTICAL_PRECIOS_OVERRIDE.b2cDisenoMinGrande != null) ? TACTICAL_PRECIOS_OVERRIDE.b2cDisenoMinGrande : 10,
+  b2cDisenoMinuto: (TACTICAL_PRECIOS_OVERRIDE.b2cDisenoMinuto != null) ? TACTICAL_PRECIOS_OVERRIDE.b2cDisenoMinuto : 125,
+  b2cComercialMinPedido: (TACTICAL_PRECIOS_OVERRIDE.b2cComercialMinPedido != null) ? TACTICAL_PRECIOS_OVERRIDE.b2cComercialMinPedido : 18,
+  b2cComercialMinuto: (TACTICAL_PRECIOS_OVERRIDE.b2cComercialMinuto != null) ? TACTICAL_PRECIOS_OVERRIDE.b2cComercialMinuto : 125,
+  b2cBolsa: (TACTICAL_PRECIOS_OVERRIDE.b2cBolsa != null) ? TACTICAL_PRECIOS_OVERRIDE.b2cBolsa : 2500,
+  b2cCaja: (TACTICAL_PRECIOS_OVERRIDE.b2cCaja != null) ? TACTICAL_PRECIOS_OVERRIDE.b2cCaja : 2500,
+  b2cMono: (TACTICAL_PRECIOS_OVERRIDE.b2cMono != null) ? TACTICAL_PRECIOS_OVERRIDE.b2cMono : 600,
+};
+// Costo de hacer UNA unidad de un rompecabezas personalizado (sin comercial, que va por pedido). medida = "30x40" (cm).
+function tacticalCostoUnidadRompecabezasB2C(fichas, medida){
+  const P = PRECIOS_B2C, f = Math.max(1, Number(fichas) || 0);
+  const m = String(medida || '').match(/([\d.,]+)\s*x\s*([\d.,]+)/i);
+  const w = m ? parseFloat(m[1].replace(',', '.')) : 0, h = m ? parseFloat(m[2].replace(',', '.')) : 0;
+  const areaM2 = (w * h / 10000) * (1 + (P.b2cMermaPct || 0) / 100);
+  const entre = (a, b) => a + (b - a) * Math.min(1, Math.max(0, (f - 30) / 970));   // de 30 a 1.000 fichas, en línea recta
+  const impresion = areaM2 * P.b2cPlotterM2;
+  const base = areaM2 / 0.66 * P.b2cBaseLamina;
+  const corte = Math.max(P.b2cCorteMinimo, P.b2cCorteMin1000 * f / 1000 * P.b2cCorteMinuto);
+  const limpieza = entre(P.b2cLimpiezaMin30, P.b2cLimpiezaMin1000) * P.b2cManoObraMinuto;
+  const diseno = entre(P.b2cDisenoMinChico, P.b2cDisenoMinGrande) * P.b2cDisenoMinuto;
+  const empaque = P.b2cBolsa + P.b2cCaja + P.b2cMono;
+  return { impresion, base, corte, limpieza, diseno, empaque, total: impresion + base + corte + limpieza + diseno + empaque, sinMedida: !areaM2 };
+}
+// Costo de un pedido completo: cada ítem x su cantidad (el diseño se hace una vez por ítem) + el tiempo del comercial (una vez por pedido).
+function tacticalCostoPedidoRompecabezasB2C(pedido){
+  const items = (pedido && pedido.items && pedido.items.length) ? pedido.items : [];
+  let total = 0, sinMedida = false;
+  items.forEach(it => {
+    const c = tacticalCostoUnidadRompecabezasB2C(it.fichas, it.medida);
+    const n = Math.max(1, Number(it.cantidad) || 1);
+    total += (c.total - c.diseno) * n + c.diseno;
+    if(c.sinMedida) sinMedida = true;
+  });
+  if(!items.length) return null;
+  total += PRECIOS_B2C.b2cComercialMinPedido * PRECIOS_B2C.b2cComercialMinuto;
+  return { total, sinMedida };
+}
+
 /* ---- COSTOS GENERALES (aplican a toda cotización) ---- */
 const PRECIOS_DISENO_COSTO_NORMAL = (TACTICAL_PRECIOS_OVERRIDE.disenoNormal != null) ? TACTICAL_PRECIOS_OVERRIDE.disenoNormal : 40000;
 const PRECIOS_DISENO_COSTO_REDUCIDO = (TACTICAL_PRECIOS_OVERRIDE.disenoReducido != null) ? TACTICAL_PRECIOS_OVERRIDE.disenoReducido : 20000;
@@ -500,6 +552,25 @@ const PRECIOS_CAMPOS_PANEL = [
   {grupo:"Imanes (Volantes)", tipo:"simple", campos:[
     {clave:"imanC5Lamina", etiqueta:"Lámina Imán C5 100x60cm ($/lámina)", base:12000},
     {clave:"corteLaserIman", etiqueta:"Corte láser imán ($/pieza -- AJUSTAR con proveedor real)", base:500},
+  ]},
+  {grupo:"Rompecabezas personalizados (costo por unidad, para saber cuánto deja cada uno)", tipo:"simple", campos:[
+    {clave:"b2cPlotterM2", etiqueta:"Impresión + laminado en plotter ($/m², insumos y tintas, sin luz ni depreciación)", base:20000},
+    {clave:"b2cBaseLamina", etiqueta:"Base poliestireno: lámina 100x66 cm ($, antes de IVA)", base:14000},
+    {clave:"b2cMermaPct", etiqueta:"Desperdicio de material (% extra sobre el tamaño del rompecabezas)", base:10},
+    {clave:"b2cCorteMinuto", etiqueta:"Corte láser ($/minuto) -- $800 comercial menos 40%", base:480},
+    {clave:"b2cCorteMinimo", etiqueta:"Corte: mínimo por rompecabezas ($)", base:3000},
+    {clave:"b2cCorteMin1000", etiqueta:"Corte: minutos de uno de 1.000 fichas", base:30},
+    {clave:"b2cLimpiezaMin30", etiqueta:"Limpieza: minutos de uno de 30 fichas", base:4},
+    {clave:"b2cLimpiezaMin1000", etiqueta:"Limpieza: minutos de uno de 1.000 fichas", base:30},
+    {clave:"b2cManoObraMinuto", etiqueta:"Limpieza: mano de obra ($/minuto)", base:125},
+    {clave:"b2cDisenoMinChico", etiqueta:"Diseño (ajuste e impresión): minutos de uno pequeño (30 fichas)", base:5},
+    {clave:"b2cDisenoMinGrande", etiqueta:"Diseño (ajuste e impresión): minutos de uno grande (1.000 fichas)", base:10},
+    {clave:"b2cDisenoMinuto", etiqueta:"Diseño: costo del minuto ($)", base:125},
+    {clave:"b2cComercialMinPedido", etiqueta:"Comercial: minutos por pedido (cliente)", base:18},
+    {clave:"b2cComercialMinuto", etiqueta:"Comercial: costo del minuto ($)", base:125},
+    {clave:"b2cBolsa", etiqueta:"Bolsa ($/unidad)", base:2500},
+    {clave:"b2cCaja", etiqueta:"Caja ($/unidad)", base:2500},
+    {clave:"b2cMono", etiqueta:"Moño ($/unidad)", base:600},
   ]},
   {grupo:"Costos generales", tipo:"simple", campos:[
     {clave:"disenoNormal", etiqueta:"Diseño (costo normal)", base:40000},

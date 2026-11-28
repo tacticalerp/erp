@@ -190,8 +190,9 @@ function indProductos(ctx){
   }));
   if (!ctx.linea || ctx.linea === 'rompecabezas'){
     const b2c = indPedidosB2CAprobados(ctx.inicio, ctx.fin).filter(p => !ctx.vend || (typeof rpMesComercialDe === 'function' ? rpMesComercialDe(p) : p.vendedor) === ctx.vend);
-    const tot = b2c.reduce((s, p) => s + (p.total || 0), 0);
-    if (tot > 0) por.b2c = { venta: 0, gan: 0, sinCosto: tot };
+    const o = { venta: 0, gan: 0, sinCosto: 0 };
+    b2c.forEach(p => { const c = typeof tacticalCostoPedidoRompecabezasB2C === 'function' ? tacticalCostoPedidoRompecabezasB2C(p) : null; if (c && (p.total || 0) > 0){ o.venta += p.total; o.gan += p.total - c.total; } else o.sinCosto += p.total || 0; });
+    if (o.venta > 0 || o.sinCosto > 0) por.b2c = o;
   }
   const conCosto = Object.keys(por).filter(l => por[l].venta > 0).sort((a, b) => por[b].gan - por[a].gan);
   const sinCosto = Object.keys(por).filter(l => por[l].sinCosto > 0);
@@ -213,10 +214,46 @@ function indProductos(ctx){
     const mejor = relevantes.slice().sort((a, b) => pct(b) - pct(a))[0], peor = relevantes.slice().sort((a, b) => pct(a) - pct(b))[0];
     hacer = `<strong>${indEsc(indNombreLinea(mejor))}</strong> es la que más deja por cada venta: vale la pena empujarla. <strong>${indEsc(indNombreLinea(peor))}</strong> es la que menos deja: revisa precio, proveedor o desperdicio.`;
   } else if (relevantes.length === 1) hacer = `Por ahora casi todo lo que tiene costo guardado es ${indEsc(indNombreLinea(relevantes[0]))}.`;
-  if (sinCosto.includes('b2c')) hacer += (hacer ? ' ' : '') + 'Los rompecabezas personalizados todavía no tienen costo en el ERP: cuando se carguen sus costos, aparecerán aquí.';
+  if (por.b2c && por.b2c.venta > 0) hacer += (hacer ? ' ' : '') + 'El costo de los rompecabezas personalizados es estimado con los valores del Panel de Precios (plotter, base, corte, limpieza, diseño, empaque y tiempo del comercial).';
   return indCard({ q: '¿Qué producto me deja más plata?', chip: 'Periodo elegido',
     sub: 'Barra = lo que te quedó (venta sin IVA menos el costo de la cotización). El número de la derecha: de cada $100 vendidos, cuántos quedan antes de comisión y gastos fijos (arriendo, nómina...).',
     cuerpo, hacer });
+}
+
+/* ---------- 1b. ¿Cuánto me deja cada rompecabezas personalizado? ---------- */
+function indRompecabezasPersonalizados(ctx){
+  if (typeof tacticalCostoUnidadRompecabezasB2C !== 'function') return '';
+  const peds = indPedidosB2CAprobados(ctx.inicio, ctx.fin).filter(p => !ctx.vend || (typeof rpMesComercialDe === 'function' ? rpMesComercialDe(p) : p.vendedor) === ctx.vend);
+  const porTam = {}; let venta = 0, costo = 0;
+  const comercial = PRECIOS_B2C.b2cComercialMinPedido * PRECIOS_B2C.b2cComercialMinuto;
+  peds.forEach(p => {
+    const items = p.items || []; const nUnd = items.reduce((s, it) => s + Math.max(1, Number(it.cantidad) || 1), 0) || 1;
+    items.forEach(it => {
+      const n = Math.max(1, Number(it.cantidad) || 1);
+      const c = tacticalCostoUnidadRompecabezasB2C(it.fichas, it.medida);
+      const k = (it.fichas || '?') + ' fichas · ' + (it.medida || '?') + ' cm';
+      const o = porTam[k] = porTam[k] || { und: 0, venta: 0, costo: 0, det: c, fichas: Number(it.fichas) || 0 };
+      const v = Number(it.total) || (Number(it.precioUnitario) || 0) * n;
+      const cs = (c.total - c.diseno) * n + c.diseno + comercial * n / nUnd;
+      o.und += n; o.venta += v; o.costo += cs; venta += v; costo += cs;
+    });
+  });
+  const ks = Object.keys(porTam).filter(k => porTam[k].venta > 0).sort((a, b) => porTam[b].venta - porTam[a].venta);
+  if (!ks.length) return indCard({ q: '¿Cuánto me deja cada rompecabezas personalizado?', chip: 'Periodo elegido', cuerpo: '<div class="ind-vacio">No hay pedidos personalizados aprobados en este periodo.</div>' });
+  const pctT = venta ? Math.round((venta - costo) / venta * 100) : 0;
+  let cuerpo = `<div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-end;margin-bottom:8px;"><div><div class="ind-big">${indM(venta - costo)}</div><div class="ind-sub">te quedaron de ${indM(venta)} vendidos</div></div><div>${indPill('$' + pctT + ' de $100', indNivelMargen(pctT))}</div></div>`;
+  cuerpo += indBarras(ks.slice(0, 8).map(k => { const o = porTam[k]; const pct = Math.round((o.venta - o.costo) / o.venta * 100);
+    return { nombre: k, valor: o.venta - o.costo, color: '#805ad5', titulo: `${o.und} und · precio prom. ${indM(o.venta / o.und)} · costo prom. ${indM(o.costo / o.und)}`, der: `<span style="color:#4a5568;margin-right:6px;">${o.und} und</span>${indPill('$' + pct + ' de $100', indNivelMargen(pct))}` }; }));
+  // de qué está hecho el costo del tamaño que más se vende
+  const top = porTam[ks[0]].det, partes = [['Plotter', top.impresion], ['Base', top.base], ['Corte', top.corte], ['Limpieza', top.limpieza], ['Diseño', top.diseno], ['Bolsa, caja y moño', top.empaque]];
+  const tot = partes.reduce((s, x) => s + x[1], 0) || 1;
+  const colores = ['#2b6cb0', '#3182ce', '#805ad5', '#38a169', '#d69e2e', '#dd6b20'];
+  cuerpo += `<div class="ind-sub" style="margin:10px 0 4px;">Así se reparte el costo de uno de ${indEsc(ks[0])} (${indM(top.total)} + el tiempo del comercial):</div><div class="ind-stack">` +
+    partes.map((x, i) => `<div style="flex:${Math.max(6, Math.round(x[1] / tot * 100))};background:${colores[i]};color:#fff;" title="${x[0]}: ${indM(x[1])}">${x[0]} ${indM(x[1])}</div>`).join('') + '</div>';
+  const flojo = ks.filter(k => (porTam[k].venta - porTam[k].costo) / porTam[k].venta < 0.22)[0];
+  const hacer = flojo ? `El de <strong>${indEsc(flojo)}</strong> deja poco: revisa su precio o el tiempo de corte y limpieza.` : 'Todos los tamaños dejan buen margen. Si cambian los costos (insumos, corte, empaque), ajústalos en el Panel de Precios → Rompecabezas personalizados.';
+  return indCard({ q: '¿Cuánto me deja cada rompecabezas personalizado?', chip: 'Periodo elegido',
+    sub: 'Precio cobrado menos el costo estimado de cada tamaño: plotter (impresión y laminado), base de poliestireno, corte láser, limpieza, diseño, bolsa + caja + moño y el tiempo del comercial. Sin luz, arriendo ni depreciación.', cuerpo, hacer });
 }
 
 /* ---------- 2. ¿Qué clientes me dejan más plata? ---------- */
@@ -574,7 +611,7 @@ function indRender(ctx){
   const intentar = (fn) => { try { bloques.push(fn()); } catch (e) { console.error('Indicador con error:', fn.name, e); } };
   let mapa = null; try { mapa = indComprasPorCliente(); } catch (e) { console.error('Indicadores (clientes):', e); }
   const grupos = [
-    ['Plata: qué deja y qué entra', [() => indProductos(ctx), () => indClientesRentables(ctx), () => indCartera(), () => indCajaMeses(ctx)]],
+    ['Plata: qué deja y qué entra', [() => indProductos(ctx), () => indRompecabezasPersonalizados(ctx), () => indClientesRentables(ctx), () => indCartera(), () => indCajaMeses(ctx)]],
     ['Ventas y clientes', [() => indEstacionalidad(ctx), () => mapa ? indRecompra(ctx, mapa) : '', () => mapa ? indDormidos(mapa) : '', () => indTicket(ctx), () => indCierre(ctx), () => indTiempoCierre(ctx), () => indCompraJunto()]],
     ['Producción', [() => indPedidosHoy(), () => indEntregas()]],
   ];
