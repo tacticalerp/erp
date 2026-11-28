@@ -222,16 +222,20 @@ function indProductos(ctx){
 }
 
 /* ---------- 1b. ¿Cuánto me deja cada rompecabezas personalizado? ---------- */
-// Pauta de Meta del periodo: $/mes x meses, contando solo desde el primer pedido personalizado que tiene el ERP y hasta hoy.
-function indPautaB2CPeriodo(ctx){
-  const mes = (typeof PRECIOS_B2C !== 'undefined' && PRECIOS_B2C.b2cPautaMes) || 0; if (!mes) return 0;
+// Gastos MENSUALES de la línea en el periodo: pauta de Meta + el % del costo de la comercial (cubre también a quienes no compran).
+// $/mes x meses, contando solo desde el primer pedido personalizado que tiene el ERP y hasta hoy.
+function indMesesB2CPeriodo(ctx){
   const fechas = (typeof db_b2cPedidos !== 'undefined' ? db_b2cPedidos : []).filter(p => p.estado === 'aprobado').map(p => new Date(p.fechaAprobado || p.fecha)).filter(d => !isNaN(d));
   if (!fechas.length) return 0;
   const primero = new Date(Math.min(...fechas));
   const desde = new Date(Math.max(primero, ctx.inicio || primero)), hasta = new Date(Math.min(Date.now(), ctx.fin ? ctx.fin.getTime() : Date.now()));
-  const meses = Math.max(0, (hasta - desde) / (IND_DIA * 30.44));
-  return mes * meses;
+  return Math.max(0, (hasta - desde) / (IND_DIA * 30.44));
 }
+function indGastosMesB2C(){
+  if (typeof PRECIOS_B2C === 'undefined') return { pauta: 0, comercial: 0 };
+  return { pauta: PRECIOS_B2C.b2cPautaMes || 0, comercial: (PRECIOS_B2C.b2cComercialSueldoMes || 0) * (PRECIOS_B2C.b2cComercialPct || 0) / 100 };
+}
+function indPautaB2CPeriodo(ctx){ const g = indGastosMesB2C(); return (g.pauta + g.comercial) * indMesesB2CPeriodo(ctx); }
 function indRompecabezasPersonalizados(ctx){
   if (typeof tacticalCostoUnidadRompecabezasB2C !== 'function') return '';
   const peds = indPedidosB2CAprobados(ctx.inicio, ctx.fin).filter(p => !ctx.vend || (typeof rpMesComercialDe === 'function' ? rpMesComercialDe(p) : p.vendedor) === ctx.vend);
@@ -256,7 +260,7 @@ function indRompecabezasPersonalizados(ctx){
   let cuerpo = `<div class="ind-tiles" style="margin-bottom:10px;">
       ${indTile('Vendiste', indM(venta), peds.length + (peds.length === 1 ? ' pedido' : ' pedidos'))}
       ${indTile('Te queda antes de pauta', indM(venta - costo), '$' + pctT + ' de cada $100', '#5f6e84')}
-      ${pauta ? indTile('Te queda después de pauta', indM(venta - costo - pauta), '$' + pctP + ' de cada $100 · pauta ' + indM(pauta), pctP >= 30 ? '#276738' : (pctP >= 15 ? '#8a5a00' : '#a61b1b')) : ''}
+      ${pauta ? indTile('Te queda después de pauta y comercial', indM(venta - costo - pauta), '$' + pctP + ' de cada $100 · pauta ' + indM(indGastosMesB2C().pauta * indMesesB2CPeriodo(ctx)) + ' · comercial ' + indM(indGastosMesB2C().comercial * indMesesB2CPeriodo(ctx)), pctP >= 30 ? '#276738' : (pctP >= 15 ? '#8a5a00' : '#a61b1b')) : ''}
     </div>`;
   cuerpo += indBarras(ks.slice(0, 8).map(k => { const o = porTam[k]; const pct = Math.round((o.venta - o.costo) / o.venta * 100);
     return { nombre: k, valor: o.venta - o.costo, color: '#805ad5', titulo: `${o.und} und · precio prom. ${indM(o.venta / o.und)} · costo prom. ${indM(o.costo / o.und)}`, der: `<span style="color:#4a5568;margin-right:6px;">${o.und} und</span>${indPill('$' + pct + ' de $100', indNivelMargen(pct))}` }; }));
@@ -264,14 +268,14 @@ function indRompecabezasPersonalizados(ctx){
   const top = porTam[ks[0]].det, partes = [['Plotter', top.impresion], ['Base', top.base], ['Corte', top.corte], ['Limpieza', top.limpieza], ['Diseño', top.diseno], ['Bolsa, caja y moño', top.empaque]];
   const tot = partes.reduce((s, x) => s + x[1], 0) || 1;
   const colores = ['#2b6cb0', '#3182ce', '#805ad5', '#38a169', '#d69e2e', '#dd6b20'];
-  cuerpo += `<div class="ind-sub" style="margin:10px 0 4px;">Así se reparte el costo de uno de ${indEsc(ks[0])} (${indM(top.total)} + el tiempo del comercial):</div><div class="ind-stack">` +
+  cuerpo += `<div class="ind-sub" style="margin:10px 0 4px;">Así se reparte el costo de uno de ${indEsc(ks[0])} (${indM(top.total)} por unidad):</div><div class="ind-stack">` +
     partes.map((x, i) => `<div style="flex:${Math.max(6, Math.round(x[1] / tot * 100))};background:${colores[i]};color:#fff;" title="${x[0]}: ${indM(x[1])}">${x[0]} ${indM(x[1])}</div>`).join('') + '</div>';
   const flojo = ks.filter(k => (porTam[k].venta - porTam[k].costo) / porTam[k].venta < 0.22)[0];
   const pautaPorPedido = peds.length && pauta ? pauta / peds.length : 0;
-  const hacer = (pautaPorPedido ? `Cada pedido cargó en promedio ${indM(pautaPorPedido)} de pauta: vender más pedidos con la misma pauta es lo que más sube la ganancia. ` : '') +
+  const hacer = (pautaPorPedido ? `Cada pedido cargó en promedio ${indM(pautaPorPedido)} de pauta y tiempo comercial: vender más pedidos con la misma pauta y la misma comercial es lo que más sube la ganancia. ` : '') +
     (flojo ? `El de <strong>${indEsc(flojo)}</strong> deja poco: revisa su precio o el tiempo de corte y limpieza.` : 'Los costos se ajustan en Panel de Precios → Rompecabezas personalizados.');
   return indCard({ q: '¿Cuánto me deja cada rompecabezas personalizado?', chip: 'Periodo elegido',
-    sub: 'Precio cobrado menos el costo estimado de cada tamaño: plotter (impresión y laminado), base de poliestireno, corte láser, limpieza (tiempo + alcohol y trapos), diseño, bolsa + caja + moño y el tiempo del comercial. Luego se resta la pauta de Meta de esos meses. Sin luz, arriendo ni depreciación.', cuerpo, hacer });
+    sub: 'Precio cobrado menos el costo estimado de cada tamaño: plotter (impresión y laminado), base de poliestireno, corte láser, limpieza (tiempo + alcohol y trapos), diseño, bolsa + caja + moño. Luego se restan los gastos mensuales de la línea: la pauta de Meta y el % del costo de la comercial (también atiende a quienes no compran). Sin luz, arriendo ni depreciación.', cuerpo, hacer });
 }
 
 /* ---------- 2. ¿Qué clientes me dejan más plata? ---------- */
