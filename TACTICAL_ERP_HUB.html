@@ -6221,7 +6221,7 @@
           h.innerHTML = `
             <div class="ch"><span class="volver" onclick="bjCerrar()">←</span><div class="av" style="background:${bjColor(c)}">${bjEsc(bjIni(c))}</div>
               <div class="info" onclick="bjTogglePanel()"><b>${bjEsc(bjNombreChat(c))}</b><small>${bjEsc(bjIdTexto(c))} · toca para ver datos del pedido</small></div>
-              <div class="acc">${tomado ? '<button class="bt g" onclick="bjDevolver()">Devolver al bot</button><button class="bt g" onclick="bjResolver()">✓ Resuelto</button>' : ''}<button class="bt g" onclick="bjAbrirEtiquetas()">🏷 Etiquetas</button><button class="bt g" onclick="bjTogglePanel()">Pedido / lead</button></div></div>
+              <div class="acc">${tomado ? '<button class="bt g" onclick="bjDevolver()">Devolver al bot</button><button class="bt g" onclick="bjResolver()">✓ Resuelto</button>' : ''}<button class="bt g" onclick="bjAbrirEtiquetas()">🏷 Etiquetas</button>${bjEsAdmin() ? '<button class="bt g" onclick="bjReiniciarMemoria()" title="Borra lo que el bot recuerda de este cliente (para pruebas). El chat visible no se borra.">↺ Reiniciar bot</button>' : ''}<button class="bt g" onclick="bjTogglePanel()">Pedido / lead</button></div></div>
             <div class="banda" id="banda"></div>
             <div class="msgs" id="msgs">${bjHtmlMensajes(c)}</div>${entrada}`;
           if(bjQ('txt')) bjQ('txt').value = borrador;
@@ -6359,6 +6359,12 @@
         // ---------- Etiquetas personalizadas ----------
         function bjAbrirModal(html){ const m = bjQ('modal'); m.innerHTML = `<div class="caja">${html}</div>`; m.classList.add('on'); }
         function bjCerrarModal(){ const m = bjQ('modal'); if(m){ m.classList.remove('on'); m.innerHTML = ''; } }
+        async function bjReiniciarMemoria(){
+          if(!bjSel) return;
+          if(!confirm('¿Reiniciar la memoria del bot para este cliente? El bot olvida lo que habló con él (pedido en curso, nombre, bloqueos) y empieza de cero. Los mensajes que ves en la Bandeja se conservan. Úsalo solo para pruebas.')) return;
+          try { await bjApi('/api/sesiones/' + encodeURIComponent(bjSel) + '/reiniciar', {method:'POST'}); tacticalAviso('Listo: el bot ya no recuerda a este cliente. El próximo mensaje empieza de cero.'); await bjRecargarTodo(); }
+          catch(e){ tacticalAviso('No se pudo reiniciar: ' + e.message); }
+        }
         function bjAbrirEtiquetas(){
           const c = bjChats.find(x => x.phone === bjSel); if(!c) return;
           bjSelEtq = new Set(c.etiquetas || []); bjPintarModalEtq();
