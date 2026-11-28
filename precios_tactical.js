@@ -500,7 +500,7 @@ const PRECIOS_B2C = {
   b2cInsumosLimpieza30: (TACTICAL_PRECIOS_OVERRIDE.b2cInsumosLimpieza30 != null) ? TACTICAL_PRECIOS_OVERRIDE.b2cInsumosLimpieza30 : 500,
   b2cInsumosLimpieza1000: (TACTICAL_PRECIOS_OVERRIDE.b2cInsumosLimpieza1000 != null) ? TACTICAL_PRECIOS_OVERRIDE.b2cInsumosLimpieza1000 : 2000,
   b2cPautaMes: (TACTICAL_PRECIOS_OVERRIDE.b2cPautaMes != null) ? TACTICAL_PRECIOS_OVERRIDE.b2cPautaMes : 600000,
-  b2cComercialSueldoMes: (TACTICAL_PRECIOS_OVERRIDE.b2cComercialSueldoMes != null) ? TACTICAL_PRECIOS_OVERRIDE.b2cComercialSueldoMes : 3456000,
+  b2cComercialSueldoMes: (TACTICAL_PRECIOS_OVERRIDE.b2cComercialSueldoMes != null) ? TACTICAL_PRECIOS_OVERRIDE.b2cComercialSueldoMes : 1400000,
   b2cComercialPct: (TACTICAL_PRECIOS_OVERRIDE.b2cComercialPct != null) ? TACTICAL_PRECIOS_OVERRIDE.b2cComercialPct : 30,
 };
 // Costo de hacer UNA unidad de un rompecabezas personalizado (sin comercial, que va por pedido). medida = "30x40" (cm).
@@ -580,7 +580,7 @@ const PRECIOS_CAMPOS_PANEL = [
     {clave:"b2cInsumosLimpieza30", etiqueta:"Insumos de limpieza (alcohol, trapos): uno de 30 fichas ($)", base:500},
     {clave:"b2cInsumosLimpieza1000", etiqueta:"Insumos de limpieza (alcohol, trapos): uno de 1.000 fichas ($)", base:2000},
     {clave:"b2cPautaMes", etiqueta:"Pauta en Meta para personalizados ($ al mes)", base:600000},
-    {clave:"b2cComercialSueldoMes", etiqueta:"Costo mensual de la comercial (sueldo + prestaciones) -- por ahora $18.000/h x 192 h, AJUSTAR al real", base:3456000},
+    {clave:"b2cComercialSueldoMes", etiqueta:"Costo mensual de la comercial (Conde: gana $1.400.000 y trabaja el 70% del tiempo)", base:1400000},
     {clave:"b2cComercialPct", etiqueta:"% del tiempo de la comercial dedicado a rompecabezas (incluye a quienes no compran)", base:30},
   ]},
   {grupo:"Costos generales", tipo:"simple", campos:[
