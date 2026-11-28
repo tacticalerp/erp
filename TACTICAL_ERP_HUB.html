@@ -1803,7 +1803,17 @@
                 </div>
                 <div style="background:#fff; border:1px solid #cbd5e0; border-top:none; border-radius:0 0 8px 8px; padding:10px 12px; margin-bottom:14px;">
                     <div style="font-size:0.8rem; font-weight:700; color:#4a5568; margin-bottom:6px;">Resumen de ventas · <span id="rep-g-etiqueta"></span></div>
-                    <div class="dash-grid" id="rep-comercial-kpis"></div>
+                    <div id="rep-comercial-kpis"></div>
+                </div>
+                <!-- Conde 2026-11-28: "no soy contador, soy diseñador gráfico" -- indicadores en preguntas, con semáforo y "qué hacer" (tactical-indicadores.js). -->
+                <div class="accordion-item" style="margin-bottom:16px;">
+                    <div class="accordion-header active" id="head-rep-ind" onclick="toggleSection('rep-ind')">
+                        <span><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px; flex-shrink:0; margin-right:4px;"><line x1="12" y1="20" x2="12" y2="10"></line><line x1="18" y1="20" x2="18" y2="4"></line><line x1="6" y1="20" x2="6" y2="16"></line></svg>Indicadores del negocio <span class="rep-resumen" id="rep-res-ind"></span></span><span class="arrow" id="arrow-rep-ind">▼</span>
+                    </div>
+                    <div id="rep-ind" class="accordion-content active">
+                        <p style="color:#5f6e84; font-size:0.88rem; margin:0; line-height:1.5;">Lo importante del negocio en preguntas sencillas. <span style="color:#276738; font-weight:600;">Verde</span> = va bien, <span style="color:#8a5a00; font-weight:600;">amarillo</span> = ojo, <span style="color:#a61b1b; font-weight:600;">rojo</span> = hay que actuar. Cada tarjeta dice arriba a la derecha qué fechas usa (el periodo elegido arriba, el año, o hoy).</p>
+                        <div id="ind-contenido"></div>
+                    </div>
                 </div>
                 <!-- Conde 2026-08-28: "unifica radar de negocio y reportes en una sola herramienta"
                      -- el Radar (recomendaciones de hoy) queda arriba, fuera del acordeón, para que
@@ -1860,34 +1870,34 @@
                              el vendedor y la línea elegidos arriba (ver repRenderGraficosComercial). -->
                         <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:12px; margin-top:15px;">
                             <div class="data-card">
-                                <div class="card-title" style="font-size:1rem;">Cotizaciones enviadas vs. aprobadas</div>
+                                <div class="card-title" style="font-size:1rem;">¿Cuántas cotizaciones se vuelven venta?</div><p class="ind-sub" style="margin:2px 0 0;">Gris: cotizaciones hechas. Verde: las que el cliente aprobó.</p>
                                 <div style="position:relative; height:240px; margin-top:8px;"><canvas id="rep-chart-env-aprob"></canvas></div>
                             </div>
                             <div class="data-card">
-                                <div class="card-title" style="font-size:1rem;">Ventas por comercial (valor ganado)</div>
+                                <div class="card-title" style="font-size:1rem;">¿Cuánto vendió cada comercial?</div><p class="ind-sub" style="margin:2px 0 0;">Valor de las cotizaciones aprobadas, con IVA.</p>
                                 <div style="position:relative; height:240px; margin-top:8px;"><canvas id="rep-chart-vendedor"></canvas></div>
                             </div>
                         </div>
                         <div class="card-grid" style="margin-top:15px;">
                             <div class="data-card">
-                                <div class="card-title"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px; flex-shrink:0; margin-right:4px;"><circle cx="12" cy="8" r="7"></circle><polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88"></polyline></svg>Top Clientes (LTV histórico total)</div>
+                                <div class="card-title"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px; flex-shrink:0; margin-right:4px;"><circle cx="12" cy="8" r="7"></circle><polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88"></polyline></svg>¿Quiénes son mis mejores clientes de siempre?</div><p class="ind-sub" style="margin:2px 0 0;">Todo lo que han comprado desde que están en el ERP.</p>
                                 <div id="rep-top-clientes" style="font-size:0.9rem; line-height:1.6; margin-top:8px;"></div>
                             </div>
                             <div class="data-card">
-                                <div class="card-title"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px; flex-shrink:0; margin-right:4px;"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line></svg>Unidades Cotizadas por Línea</div>
+                                <div class="card-title"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px; flex-shrink:0; margin-right:4px;"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line></svg>¿Qué productos me piden más?</div><p class="ind-sub" style="margin:2px 0 0;">Unidades cotizadas en el periodo (aprobadas o no).</p>
                                 <div id="rep-lineas" style="font-size:0.9rem; line-height:1.6; margin-top:8px;"></div>
                             </div>
                             <div class="data-card">
-                                <div class="card-title"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px; flex-shrink:0; margin-right:4px;"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>Motivos de Pérdida</div>
+                                <div class="card-title"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px; flex-shrink:0; margin-right:4px;"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>¿Por qué se pierden las ventas?</div>
                                 <div id="rep-motivos" style="font-size:0.9rem; line-height:1.6; margin-top:8px;"></div>
                             </div>
                             <div class="data-card">
-                                <div class="card-title"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px; flex-shrink:0; margin-right:4px;"><line x1="12" y1="1" x2="12" y2="23"></line><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>Ventas por Cliente (en el período elegido)</div>
+                                <div class="card-title"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px; flex-shrink:0; margin-right:4px;"><line x1="12" y1="1" x2="12" y2="23"></line><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>¿Quién me compró en este periodo?</div>
                                 <p style="font-size:0.78rem; color:#64748b; margin:2px 0 6px;">Ranking por monto -- "Ver compras" desglosa qué compró y en qué mes.</p>
                                 <div id="rep-ventas-cliente" style="font-size:0.9rem; line-height:1.6; margin-top:8px; max-height:260px; overflow-y:auto;"></div>
                             </div>
                             <div class="data-card">
-                                <div class="card-title"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px; flex-shrink:0; margin-right:4px;"><line x1="12" y1="1" x2="12" y2="23"></line><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>Ventas por Producto (en el período elegido)</div>
+                                <div class="card-title"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px; flex-shrink:0; margin-right:4px;"><line x1="12" y1="1" x2="12" y2="23"></line><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>¿Qué producto vendí más en este periodo?</div>
                                 <div id="rep-ventas-producto" style="font-size:0.9rem; line-height:1.6; margin-top:8px;"></div>
                             </div>
                         </div>
@@ -1916,14 +1926,14 @@
                         <div class="card-grid" style="margin-top:15px;">
                             <div class="data-card" style="grid-column:1/-1;">
                                 <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
-                                    <div class="card-title" style="margin:0;">Comparativo mensual: el mismo mes, año contra año</div>
+                                    <div class="card-title" style="margin:0;">¿Cómo va este mes contra el mismo mes de otros años?</div>
                                     <select id="th-mes" onchange="renderTendenciaHistorica()" style="padding:6px; border-radius:4px; border:1px solid #cbd5e0;"></select>
                                 </div>
                                 <div style="position:relative; height:260px; margin-top:10px;"><canvas id="th-chart-mes"></canvas></div>
                             </div>
                             <div class="data-card" style="grid-column:1/-1;">
                                 <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
-                                    <div class="card-title" style="margin:0;">Comparativo por período (ej. Ene-Ago) -- año contra año</div>
+                                    <div class="card-title" style="margin:0;">¿Cómo va lo que llevo del año contra otros años?</div>
                                     <div style="display:flex; align-items:center; gap:6px;">
                                         <select id="th-periodo-mes-desde" onchange="renderTendenciaHistorica()" style="padding:6px; border-radius:4px; border:1px solid #cbd5e0;"></select>
                                         <span style="font-size:0.85rem; color:#4a5568;">a</span>
@@ -1935,26 +1945,26 @@
                                 <div id="th-periodo-resumen" style="margin-top:12px; font-size:0.88rem;"></div>
                             </div>
                             <div class="data-card" style="grid-column:1/-1;">
-                                <div class="card-title">Ingresos facturados y Utilidad Neta por año -- canal Tactical (formal/SIIGO)</div>
+                                <div class="card-title">¿Cuánto vendí y cuánto gané cada año? (Tactical)</div><p class="ind-sub" style="margin:2px 0 0;">Ventas facturadas y la ganancia que quedó al final del año (después de todos los gastos).</p>
                                 <div style="position:relative; height:300px; margin-top:10px;"><canvas id="th-chart-anual"></canvas></div>
                                 <div id="th-anual-tabla" style="overflow-x:auto; margin-top:12px;"></div>
                             </div>
                             <div class="data-card" style="grid-column:1/-1;">
-                                <div class="card-title">Ingresos por año -- canal Personalizado (Rompecabezas B2C / Cuenta de Cobro)</div>
+                                <div class="card-title">¿Cuánto vendí cada año en rompecabezas personalizados?</div>
                                 <p style="font-size:0.78rem; color:#64748b; margin:2px 0 6px;">Sin factura SIIGO, por eso vive aparte del canal formal de arriba. Varios años solo tienen datos parciales (ver el detalle al pasar el mouse).</p>
                                 <div style="position:relative; height:260px; margin-top:10px;"><canvas id="th-chart-personalizado"></canvas></div>
                             </div>
                             <div class="data-card">
-                                <div class="card-title">Balance General (2021-2025, estados financieros formales)</div>
+                                <div class="card-title">¿Lo que la empresa tiene contra lo que debe? (2021-2025)</div><p class="ind-sub" style="margin:2px 0 0;">Lo que tiene (activos): plata, cartera, máquinas. Lo que debe (pasivos): bancos, proveedores. La diferencia (patrimonio) es lo que de verdad es de los dueños.</p>
                                 <div style="position:relative; height:260px; margin-top:10px;"><canvas id="th-chart-balance"></canvas></div>
                             </div>
                             <div class="data-card">
-                                <div class="card-title">Margen de utilidad neta % por año</div>
+                                <div class="card-title">¿De cada $100 vendidos, cuántos quedaron de ganancia cada año?</div>
                                 <div style="position:relative; height:260px; margin-top:10px;"><canvas id="th-chart-margen"></canvas></div>
                             </div>
                             <div class="data-card" style="grid-column:1/-1;">
                                 <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
-                                    <div class="card-title" style="margin:0;">Ventas por Cliente (según reportes de SIIGO)</div>
+                                    <div class="card-title" style="margin:0;">¿Quién me compraba antes? (según SIIGO)</div>
                                     <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
                                         <input type="text" id="th-cliente-buscar" placeholder="Buscar cliente o NIT..." oninput="renderThClientesHistoricos()" style="padding:6px; border-radius:4px; border:1px solid #cbd5e0; min-width:170px;">
                                         <select id="th-cliente-periodo" onchange="renderThClientesHistoricos()" style="padding:6px; border-radius:4px; border:1px solid #cbd5e0;"></select>
@@ -1981,7 +1991,7 @@
                         <p style="font-size:0.85rem; color:#5f6e84; margin-top:0;">Ventas mes a mes del canal Personalizado (Norely y Yasmid): rompecabezas B2C y otros ingresos sin factura, año contra año.</p>
                         <!-- Conde 2026-10-21: "la información de rompecabezas personalizados de ventas la pueda ver en Radar y Reportes donde la pueda seleccionar por mes". -->
                         <div class="data-card" style="margin-bottom:14px;">
-                            <div class="card-title" style="font-size:1rem;">Ver un mes (pedidos B2C aprobados)</div>
+                            <div class="card-title" style="font-size:1rem;">¿Cómo me fue en un mes puntual?</div>
                             <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:8px 0 12px;">
                                 <button class="btn-action" onclick="rpMesNavegar(-1)">◀</button>
                                 <select id="rp-mes-mes" onchange="renderRpMes()" style="padding:6px; border-radius:4px; border:1px solid #cbd5e0;"></select>
@@ -2004,15 +2014,15 @@
                         <div class="dash-grid" id="rp-kpis"></div>
                         <div class="card-grid" style="margin-top:15px;">
                             <div class="data-card" style="grid-column:1/-1;">
-                                <div class="card-title">Ventas por mes -- una línea por año</div>
+                                <div class="card-title">¿Cómo se mueven las ventas mes a mes? (una línea por año)</div>
                                 <div style="position:relative; height:280px; margin-top:10px;"><canvas id="rp-chart-meses"></canvas></div>
                             </div>
                             <div class="data-card" style="grid-column:1/-1;">
-                                <div class="card-title">Total por año (solo meses con dato)</div>
+                                <div class="card-title">¿Cuánto vendí cada año?</div>
                                 <div style="position:relative; height:240px; margin-top:10px;"><canvas id="rp-chart-anual"></canvas></div>
                             </div>
                             <div class="data-card" style="grid-column:1/-1;">
-                                <div class="card-title">Detalle mes a mes</div>
+                                <div class="card-title">Tabla mes a mes</div>
                                 <p style="font-size:0.78rem; color:#64748b; margin:2px 0 6px;">"—" = sin dato cargado (puede ser un mes sin ventas o un mes que todavía no tenemos). Los meses con * salen de los pedidos B2C aprobados en el ERP, no del cuadro histórico.</p>
                                 <div id="rp-tabla" style="overflow-x:auto;"></div>
                             </div>
@@ -2029,11 +2039,11 @@
                     <div id="rep-produccion" class="accordion-content">
                         <div class="card-grid">
                             <div class="data-card">
-                                <div class="card-title"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px; flex-shrink:0; margin-right:4px;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>Consumo de Papel (todas las cotizaciones)</div>
+                                <div class="card-title"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px; flex-shrink:0; margin-right:4px;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>¿Qué papel se cotiza más?</div><p class="ind-sub" style="margin:2px 0 0;">Pliegos que suman todas las cotizaciones (no es el consumo real de bodega).</p>
                                 <div id="rep-consumo-papel" style="font-size:0.9rem; line-height:1.6; margin-top:8px;"></div>
                             </div>
                             <div class="data-card">
-                                <div class="card-title"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px; flex-shrink:0; margin-right:4px;"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>Uso de Máquinas</div>
+                                <div class="card-title"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px; flex-shrink:0; margin-right:4px;"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>¿Qué máquina se usa más?</div><p class="ind-sub" style="margin:2px 0 0;">Trabajos de impresión cotizados en cada máquina.</p>
                                 <div id="rep-maquinas" style="font-size:0.9rem; line-height:1.6; margin-top:8px;"></div>
                             </div>
                         </div>
@@ -2754,11 +2764,12 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <!-- Conde 2026-09-16: "convertir esos informes en graficos" (Tendencia Histórica en Reportes) -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
-    <script src="tactical-supabase.js?v=20261109b"></script>
+    <script src="tactical-supabase.js?v=20261128a"></script>
     <script src="tactical-bot.js?v=20260904a"></script>
     <script src="precios_tactical.js?v=20261128b"></script>
 <script src="tactical-avanzado.js?v=20261128a"></script>
 <script src="tactical-ui.js?v=20261109d"></script>
+<script src="tactical-indicadores.js?v=20261128a"></script>
     <script src="troqueles_tactical.js?v=20261114a"></script>
     <script src="precios_promocionales.js?v=20260919a"></script>
     <script>
@@ -3355,7 +3366,7 @@
             } else if (viewId === 'reportes') {
                 navContainer.style.display = 'block';
                 mainTitle.innerText = "RADAR Y REPORTES";
-                subTitle.innerText = "Recomendaciones de hoy + Indicadores de Ventas, Producción, Calidad y Tareas (2026)";
+                subTitle.innerText = "Indicadores del negocio en preguntas sencillas + Radar de hoy + reportes";
                 if (typeof repInitFiltrosGlobales === 'function') repInitFiltrosGlobales();
                 if (typeof renderRadar === 'function') renderRadar();
                 if (typeof renderReportes === 'function') renderReportes();
@@ -7506,7 +7517,21 @@
         }
         // Conde 2026-08-20: al pasar una ficha de "Terminados y Revisión" a "Para Entregar", se crea
         // sola una tarea de Comercial para facturar -- así no depende de que alguien se acuerde.
+        /* Conde 2026-11-28 (indicadores): cada vez que una ficha cambia de columna se anota sola la fecha, sin que nadie digite nada.
+           Se guarda aparte (columna historial_columnas, ver supabase/migracion_kanban_historial_columnas.sql): si la columna aún no
+           existe, solo falla este guardado y la ficha sigue igual. */
+        function kanbanRegistrarColumna(f, columnaNueva){
+          try {
+            if(!f || !columnaNueva) return;
+            f.historialColumnas = Array.isArray(f.historialColumnas) ? f.historialColumnas : [];
+            f.historialColumnas.push({ c: columnaNueva, f: new Date().toISOString() });
+            tacticalSupabase.from('kanban_fichas').update({ historial_columnas: f.historialColumnas }).eq('id', f.id).then(({ error }) => {
+              if(error && !window.__kbHistAvisado){ window.__kbHistAvisado = true; console.warn('Kanban: falta la columna historial_columnas (correr supabase/migracion_kanban_historial_columnas.sql).', error); }
+            });
+          } catch(e){}
+        }
         function avisarSiPasaAEntregar(f, columnaAnterior, columnaNueva){
+          if(columnaAnterior !== columnaNueva) kanbanRegistrarColumna(f, columnaNueva);
           // Conde 2026-10-19: los rompecabezas personalizados (origen b2c) NO crean esta tarea -- Comercial siempre se entera
           // porque debe enviarle la foto del producto al cliente, así que la tarea "Facturar" sobraba.
           if(columnaAnterior==='terminados' && columnaNueva==='entregar' && f.origen !== 'b2c'){
@@ -12895,9 +12920,9 @@
           const kpisEl = document.getElementById('th-kpis');
           if (kpisEl) {
             kpisEl.innerHTML = `
-              <div class="kpi-box" style="border-color:var(--primary);"><div class="kpi-label">Mejor año en el rango (facturado)</div><div class="kpi-value" style="font-size:1.4rem;">${mejorAnio ? mejorAnio.anio : '-'}</div><div style="font-size:0.8rem; color:#64748b;">${mejorAnio ? cotFormatoCop(mejorAnio.ingresos) : ''}</div></div>
-              <div class="kpi-box" style="border-color:var(--ganado);"><div class="kpi-label">Margen de utilidad promedio (años con dato)</div><div class="kpi-value" style="font-size:1.4rem;">${Math.round(margenProm)}%</div></div>
-              <div class="kpi-box"><div class="kpi-label">Años con datos en el rango</div><div class="kpi-value" style="font-size:1.4rem;">${anualesTactical.length}</div><div style="font-size:0.8rem; color:#64748b;">${anioDesde}–${anioHasta}</div></div>
+              <div class="kpi-box" style="border-color:var(--primary);"><div class="kpi-label">Tu mejor año de ventas</div><div class="kpi-value" style="font-size:1.4rem;">${mejorAnio ? mejorAnio.anio : '-'}</div><div style="font-size:0.8rem; color:#64748b;">${mejorAnio ? cotFormatoCop(mejorAnio.ingresos) : ''}</div></div>
+              <div class="kpi-box" style="border-color:var(--ganado);"><div class="kpi-label">De cada $100 vendidos quedaron de ganancia (promedio)</div><div class="kpi-value" style="font-size:1.4rem;">$${Math.round(margenProm)}</div></div>
+              <div class="kpi-box"><div class="kpi-label">Años con información</div><div class="kpi-value" style="font-size:1.4rem;">${anualesTactical.length}</div><div style="font-size:0.8rem; color:#64748b;">${anioDesde}–${anioHasta}</div></div>
             `;
           }
 
@@ -13347,10 +13372,10 @@
           } else nota.style.display = 'none';
 
           document.getElementById('rp-mes-kpis').innerHTML =
-            '<div class="kpi-box" style="border-color:var(--primary);"><div class="kpi-label">Ingresos del mes</div><div class="kpi-value" style="font-size:1.4rem;">' + cotFormatoCop(ingresos) + '</div><div style="font-size:0.8rem; color:#64748b;">Mes anterior: ' + cotFormatoCop(antIng) + '</div></div>' +
+            '<div class="kpi-box" style="border-color:var(--primary);"><div class="kpi-label">Vendiste en el mes</div><div class="kpi-value" style="font-size:1.4rem;">' + cotFormatoCop(ingresos) + '</div><div style="font-size:0.8rem; color:#64748b;">Mes anterior: ' + cotFormatoCop(antIng) + '</div></div>' +
             '<div class="kpi-box"><div class="kpi-label">Pedidos aprobados</div><div class="kpi-value" style="font-size:1.4rem;">' + peds.length + '</div></div>' +
             '<div class="kpi-box"><div class="kpi-label">Rompecabezas vendidos</div><div class="kpi-value" style="font-size:1.4rem;">' + unidades + '</div></div>' +
-            '<div class="kpi-box"><div class="kpi-label">Valor promedio por pedido</div><div class="kpi-value" style="font-size:1.4rem;">' + (peds.length ? cotFormatoCop(ingresos / peds.length) : '-') + '</div></div>';
+            '<div class="kpi-box"><div class="kpi-label">Cada pedido vale en promedio</div><div class="kpi-value" style="font-size:1.4rem;">' + (peds.length ? cotFormatoCop(ingresos / peds.length) : '-') + '</div></div>';
 
           // Resumen por comercial y por forma
           const porCom = {}, porForma = {};
@@ -13420,9 +13445,9 @@
           const mejor = anios.flatMap(a => matriz[a].map((v, i) => v ? { anio: a, mes: i + 1, valor: v.valor } : null)).filter(Boolean).reduce((m, x) => (!m || x.valor > m.valor) ? x : m, null);
           const total = celdas.reduce((s, v) => s + v, 0);
           document.getElementById('rp-kpis').innerHTML = `
-            <div class="kpi-box" style="border-color:var(--primary);"><div class="kpi-label">Total vendido en el rango (meses con dato)</div><div class="kpi-value" style="font-size:1.4rem;">${cotFormatoCop(total)}</div><div style="font-size:0.8rem; color:#64748b;">${desde}–${hasta}</div></div>
-            <div class="kpi-box" style="border-color:var(--ganado);"><div class="kpi-label">Promedio por mes con dato</div><div class="kpi-value" style="font-size:1.4rem;">${celdas.length ? cotFormatoCop(total / celdas.length) : '-'}</div><div style="font-size:0.8rem; color:#64748b;">${celdas.length} meses con dato</div></div>
-            <div class="kpi-box"><div class="kpi-label">Mejor mes</div><div class="kpi-value" style="font-size:1.4rem;">${mejor ? TH_MESES[mejor.mes - 1] + ' ' + mejor.anio : '-'}</div><div style="font-size:0.8rem; color:#64748b;">${mejor ? cotFormatoCop(mejor.valor) : ''}</div></div>`;
+            <div class="kpi-box" style="border-color:var(--primary);"><div class="kpi-label">Vendiste en esos años</div><div class="kpi-value" style="font-size:1.4rem;">${cotFormatoCop(total)}</div><div style="font-size:0.8rem; color:#64748b;">${desde}–${hasta}</div></div>
+            <div class="kpi-box" style="border-color:var(--ganado);"><div class="kpi-label">Un mes normal (promedio)</div><div class="kpi-value" style="font-size:1.4rem;">${celdas.length ? cotFormatoCop(total / celdas.length) : '-'}</div><div style="font-size:0.8rem; color:#64748b;">${celdas.length} meses con dato</div></div>
+            <div class="kpi-box"><div class="kpi-label">Tu mejor mes</div><div class="kpi-value" style="font-size:1.4rem;">${mejor ? TH_MESES[mejor.mes - 1] + ' ' + mejor.anio : '-'}</div><div style="font-size:0.8rem; color:#64748b;">${mejor ? cotFormatoCop(mejor.valor) : ''}</div></div>`;
 
           // Tabla año x mes
           let html = '<table style="width:100%; border-collapse:collapse; font-size:0.8rem; white-space:nowrap;"><thead><tr style="background:#f7fafc; color:#4a5568;"><th style="padding:6px 8px; text-align:left;">Año</th>' +
@@ -13748,7 +13773,20 @@
           const valorGanado = ganadas.reduce((s,o)=>s+o.monto,0);
           const valorGanadoNeto = ganadas.reduce((s,o)=>s+montoNetoSinIva(o),0);
           const ticketProm = ganadas.length===0?0:Math.round(valorGanado/ganadas.length);
-          document.getElementById('rep-comercial-kpis').innerHTML = `
+          // Conde 2026-11-28: resumen en palabras simples (no contables) y con semáforo.
+          const repEnEspera = oppsF.reduce((s,o)=>s+(o.monto||0),0);
+          const repDe10 = totalCerrados ? Math.round(ganadas.length/totalCerrados*10) : 0;
+          const repHoy = contHoy();
+          const repVencida = db_docventa.filter(d=>d.saldoPendiente>0 && d.fechaVencimiento && d.fechaVencimiento<repHoy).reduce((s,d)=>s+d.saldoPendiente,0);
+          const repDetalle = ganadas.length ? `<span style="font-size:0.74rem; color:var(--primary); cursor:pointer; text-decoration:underline;" onclick="const d=this.nextElementSibling; const abrir=d.style.display==='none'; d.style.display=abrir?'block':'none'; this.textContent=abrir?'Ocultar ▴':'¿De dónde sale? ▾';">¿De dónde sale? ▾</span><div style="display:none; margin-top:6px; text-align:left; max-height:220px; overflow-y:auto; font-size:0.76rem; color:#4a5568;">${contDetalleVentasGanadasHtml(ganadas)}</div>` : '';
+          document.getElementById('rep-comercial-kpis').innerHTML = `<div class="ind-tiles">
+            <div class="ind-tile"><div class="t">Vendiste (cotizaciones aprobadas)</div><div class="v">${indM(valorGanado)}</div><div class="d" style="color:#5f6e84;">${ganadas.length} venta${ganadas.length===1?'':'s'} · ≈ ${indM(valorGanadoNeto)} sin IVA</div>${repDetalle}</div>
+            ${indTile('Cotizaste', totalCot + ' cotizaciones', oppsF.length + ' esperando respuesta por ' + indM(repEnEspera))}
+            <div class="ind-tile"><div class="t">De cada 10 cotizaciones con respuesta, ganas</div><div class="v">${totalCerrados ? repDe10 : '—'}</div><div class="d">${indDiezPuntos(repDe10)}</div></div>
+            ${indTile('Cada venta vale en promedio', indM(ticketProm), 'con IVA')}
+            ${indTile('Te deben y ya se venció (hoy)', indM(repVencida), repVencida > 0 ? 'cobrar esta semana' : 'nada vencido', repVencida > 0 ? '#a61b1b' : '#276738')}
+          </div>`;
+          if(false) document.getElementById('rep-comercial-kpis').innerHTML = `
             <div class="kpi-box"><div class="kpi-label">Cotizaciones Generadas</div><div class="kpi-value">${totalCot}</div></div>
             <div class="kpi-box" style="border-color:var(--info);"><div class="kpi-label">Dinero en Seguimiento</div><div class="kpi-value">${cotFormatoCop(oppsF.reduce((s,o)=>s+(o.monto||0),0))}</div><div style="font-size:0.8rem; color:#5f6e84;">${oppsF.length} negocio${oppsF.length===1?'':'s'} abierto${oppsF.length===1?'':'s'}</div></div>
             <div class="kpi-box" style="border-color:var(--ganado);"><div class="kpi-label">Tasa de Cierre</div><div class="kpi-value" style="color:var(--ganado);">${tasaCierre}%</div></div>
@@ -13760,7 +13798,7 @@
           repRenderGraficosComercial(todasCotizaciones, ganadas, inicio, fin);
           const clientesEnFiltro = new Set(todasCotizaciones.map(c=>c.idCli));
           const topCli = [...db_clientes].filter(c=>!filtroVendedor && !filtroLinea ? true : clientesEnFiltro.has(c.id)).sort((a,b)=>b.ltv-a.ltv).slice(0,5);
-          document.getElementById('rep-top-clientes').innerHTML = topCli.length ? topCli.map(c=>`• ${c.empresa}: <strong>${cotFormatoCop(c.ltv)}</strong>`).join('<br>') : '<span style="color:#64748b; font-style:italic;">Sin datos en este período.</span>';
+          document.getElementById('rep-top-clientes').innerHTML = topCli.length ? indBarras(topCli.map(c=>({ nombre: c.empresa, valor: c.ltv, color: '#2f855a', der: '<span style="color:#4a5568;">' + indM(c.ltv) + '</span>' }))) : '<span style="color:#64748b; font-style:italic;">Sin datos en este período.</span>';
 
           // Pedidos multi-producto (linea:'multi') traen un array "lineas" -- se desglosa cada
           // producto por separado en vez de contar el pedido completo como una sola línea "multi".
@@ -13772,7 +13810,7 @@
               const l=lineaPorPalabraClave(c.linea, c.desc); porLinea[l]=(porLinea[l]||0)+(c.cantidad||0);
             }
           });
-          document.getElementById('rep-lineas').innerHTML = Object.keys(porLinea).length ? Object.keys(porLinea).map(l=>`• ${NOMBRES_LINEA_PRODUCTO[l]||l}: <strong>${porLinea[l]} unidades</strong>`).join('<br>') : '<span style="color:#64748b; font-style:italic;">Sin cotizaciones en este período.</span>';
+          document.getElementById('rep-lineas').innerHTML = Object.keys(porLinea).length ? indBarras(Object.keys(porLinea).sort((a,b)=>porLinea[b]-porLinea[a]).map(l=>({ nombre: NOMBRES_LINEA_PRODUCTO[l]||l, valor: porLinea[l], color: '#805ad5', der: '<span style="color:#4a5568;">' + Number(porLinea[l]||0).toLocaleString('es-CO') + ' u.</span>' }))) : '<span style="color:#64748b; font-style:italic;">Sin cotizaciones en este período.</span>';
 
           document.getElementById('rep-motivos').innerHTML = repRenderMotivosPerdida(perdidas, historialF) || '<span style="color:#64748b; font-style:italic;">Sin negocios perdidos en este período.</span>';
 
@@ -13793,10 +13831,11 @@
           const filasVentasCliente = Object.keys(ventasPorCliente)
             .map(idCli => ({ nombre: (db_clientes.find(c=>c.id===idCli)||{}).empresa || 'Cliente eliminado', total: ventasPorCliente[idCli], compras: comprasPorCliente[idCli] }))
             .sort((a,b)=>b.total-a.total);
+          const repMaxCli = Math.max(1, ...filasVentasCliente.map(f=>f.total));
           document.getElementById('rep-ventas-cliente').innerHTML = filasVentasCliente.length
             ? filasVentasCliente.map(f => `
-                <div style="padding:4px 0; border-bottom:1px solid #edf2f7;">
-                  • ${f.nombre}: <strong>${cotFormatoCop(f.total)}</strong>
+                <div style="padding:3px 0; border-bottom:1px solid #edf2f7;">
+                  <div class="ind-fila" style="margin:0;"><span title="${resumenCotEsc(f.nombre)}">${resumenCotEsc(f.nombre)}</span><div class="ind-pista"><div class="ind-barra" style="width:${Math.max(1, Math.round(f.total/repMaxCli*100))}%; background:#2b6cb0;"></div></div><span style="color:#4a5568;">${indM(f.total)}</span></div>
                   <span style="font-size:0.78rem; color:var(--primary); cursor:pointer; text-decoration:underline; margin-left:6px;" onclick="const d=this.nextElementSibling; const abrir=d.style.display==='none'; d.style.display=abrir?'block':'none'; this.textContent=abrir?'Ocultar ▴':'Ver compras ▾';">Ver compras ▾</span>
                   <div style="display:none; margin-top:4px; padding-left:12px; font-size:0.82rem; color:#4a5568;">${contDetalleComprasClienteHtml(f.compras)}</div>
                 </div>`).join('')
@@ -13815,6 +13854,7 @@
             });
           });
           const nombreProd = l => l==='multi' ? 'Multi-producto (pedidos viejos sin valor por línea)' : (NOMBRES_LINEA_PRODUCTO[l]||l);
+          const repMaxProd = Math.max(1, ...Object.values(ventasPorProducto));
           let htmlVentasProducto = Object.keys(ventasPorProducto)
             .sort((a,b)=>ventasPorProducto[b]-ventasPorProducto[a])
             .map(l=>{
@@ -13831,7 +13871,7 @@
                 famHtml = '<div style="margin:3px 0 2px 14px; font-size:0.8rem; color:#4a5568; line-height:1.5;">' + Object.keys(fams).sort((a,b)=>fams[b].monto-fams[a].monto)
                   .map(f => `${resumenCotEsc(f)}: <strong>${cotFormatoCop(Math.round(fams[f].monto))}</strong> <span style="color:#64748b;">(${fams[f].und ? fams[f].und.toLocaleString('es-CO')+' und · ' : ''}${fams[f].n} venta${fams[f].n===1?'':'s'})</span>`).join('<br>') + '</div>';
               }
-              return `<div style="padding:4px 0; border-bottom:1px solid #edf2f7;">• ${nombreProd(l)}: <strong>${cotFormatoCop(Math.round(ventasPorProducto[l]))}</strong>${famHtml}
+              return `<div style="padding:3px 0; border-bottom:1px solid #edf2f7;"><div class="ind-fila" style="margin:0;"><span title="${resumenCotEsc(nombreProd(l))}">${resumenCotEsc(nombreProd(l))}</span><div class="ind-pista"><div class="ind-barra" style="width:${Math.max(1, Math.round(ventasPorProducto[l]/repMaxProd*100))}%; background:#2b6cb0;"></div></div><span style="color:#4a5568;">${indM(ventasPorProducto[l])}</span></div>${famHtml}
                 <span style="font-size:0.78rem; color:var(--primary); cursor:pointer; text-decoration:underline; margin-left:6px;" onclick="const d=this.nextElementSibling; const abrir=d.style.display==='none'; d.style.display=abrir?'block':'none'; this.textContent=abrir?'Ocultar ▴':'Ver ventas ▾';">Ver ventas ▾</span>
                 <div style="display:none; margin-top:4px; padding-left:12px; font-size:0.82rem; color:#4a5568; max-height:220px; overflow-y:auto;">${det}</div></div>`;
             }).join('');
@@ -13857,7 +13897,7 @@
             if(c.linea==='cuadernos' || !c.material || !c.nPliegos) return;
             consumoPapel[c.material] = (consumoPapel[c.material]||0) + c.nPliegos;
           });
-          document.getElementById('rep-consumo-papel').innerHTML = Object.keys(consumoPapel).length ? Object.keys(consumoPapel).sort((a,b)=>consumoPapel[b]-consumoPapel[a]).map(k=>`• ${k}: <strong>${consumoPapel[k]} pliegos</strong>`).join('<br>') : '<span style="color:#64748b; font-style:italic;">Sin cotizaciones todavía.</span>';
+          document.getElementById('rep-consumo-papel').innerHTML = Object.keys(consumoPapel).length ? indBarras(Object.keys(consumoPapel).sort((a,b)=>consumoPapel[b]-consumoPapel[a]).slice(0,12).map(k=>({ nombre: k, valor: consumoPapel[k], color: '#718096', der: '<span style="color:#4a5568;">' + Number(consumoPapel[k]||0).toLocaleString('es-CO') + ' pliegos</span>' }))) : '<span style="color:#64748b; font-style:italic;">Sin cotizaciones todavía.</span>';
 
           const usoMaquinas = {};
           db_cotizaciones.forEach(c=>{
@@ -13878,12 +13918,19 @@
             const nombre = COT_NOMBRE_MAQUINA[c.maquina] || c.maquina;
             usoMaquinas[nombre] = (usoMaquinas[nombre]||0)+1;
           });
-          document.getElementById('rep-maquinas').innerHTML = Object.keys(usoMaquinas).length ? Object.keys(usoMaquinas).sort((a,b)=>usoMaquinas[b]-usoMaquinas[a]).map(k=>`• ${k}: <strong>${usoMaquinas[k]} líneas de impresión</strong>`).join('<br>') : '<span style="color:#64748b; font-style:italic;">Sin cotizaciones todavía.</span>';
+          document.getElementById('rep-maquinas').innerHTML = Object.keys(usoMaquinas).length ? indBarras(Object.keys(usoMaquinas).sort((a,b)=>usoMaquinas[b]-usoMaquinas[a]).map(k=>({ nombre: k, valor: usoMaquinas[k], color: '#718096', der: '<span style="color:#4a5568;">' + usoMaquinas[k] + ' trabajos</span>' }))) : '<span style="color:#64748b; font-style:italic;">Sin cotizaciones todavía.</span>';
 
           // Calidad
           const totalPerdidoReprocesos = db_reprocesos.reduce((s,i)=>s+i.costoTotal,0);
           const escapes = db_reprocesos.filter(i=>i.deteccion==='Cliente').length;
-          document.getElementById('rep-calidad-kpis').innerHTML = `
+          const repVentasTodas = db_historial_cierres.filter(h=>h.estado==='ganado').reduce((s,h)=>s+montoNetoSinIva(h),0);
+          const repPerdidaDe100 = repVentasTodas > 0 ? Math.round(totalPerdidoReprocesos / repVentasTodas * 1000) / 10 : null;
+          document.getElementById('rep-calidad-kpis').innerHTML = `<div class="ind-tiles" style="grid-column:1/-1;">
+            ${indTile('Errores registrados (reprocesos)', db_reprocesos.length)}
+            ${indTile('Plata perdida por errores', indM(totalPerdidoReprocesos), repPerdidaDe100 != null ? 'de cada $100 vendidos se pierden $' + repPerdidaDe100.toLocaleString('es-CO') : '', repPerdidaDe100 != null && repPerdidaDe100 > 3 ? '#a61b1b' : '#5f6e84')}
+            ${indTile('Errores que llegaron al cliente', escapes, escapes ? 'el cliente los vio: son los que más cuestan en confianza' : 'ninguno llegó al cliente', escapes ? '#a61b1b' : '#276738')}
+          </div>`;
+          if(false) document.getElementById('rep-calidad-kpis').innerHTML = `
             <div class="kpi-box" style="border-color:var(--peligro);"><div class="kpi-label">Incidentes Registrados</div><div class="kpi-value">${db_reprocesos.length}</div></div>
             <div class="kpi-box" style="border-color:var(--peligro);"><div class="kpi-label">Dinero Perdido</div><div class="kpi-value" style="color:var(--peligro);">${cotFormatoCop(totalPerdidoReprocesos)}</div></div>
             <div class="kpi-box"><div class="kpi-label">Escapes de Calidad al Cliente</div><div class="kpi-value">${escapes}</div></div>
@@ -13894,11 +13941,18 @@
           const aTiempo = evaluables.filter(t=>t.delay===0).length;
           const eficienciaGeneral = evaluables.length===0?100:Math.round((aTiempo/evaluables.length)*100);
           const bloqueadasExternas = db_historico.filter(t=>t.status==='externo').length;
-          document.getElementById('rep-tareas-kpis').innerHTML = `
+          const repTareasDe10 = Math.round(eficienciaGeneral / 10);
+          document.getElementById('rep-tareas-kpis').innerHTML = `<div class="ind-tiles" style="grid-column:1/-1;">
+            <div class="ind-tile"><div class="t">De cada 10 tareas, se hacen a tiempo</div><div class="v">${repTareasDe10}</div><div class="d">${indDiezPuntos(repTareasDe10)}</div></div>
+            ${indTile('Tareas frenadas por algo de afuera', bloqueadasExternas, 'esperando proveedor, cliente u otro')}
+            ${indTile('Tareas terminadas', db_historico.length, 'desde que se usa el ERP')}
+          </div>`;
+          if(false) document.getElementById('rep-tareas-kpis').innerHTML = `
             <div class="kpi-box" style="border-color:var(--listo);"><div class="kpi-label">Eficiencia General del Equipo</div><div class="kpi-value" style="color:var(--listo);">${eficienciaGeneral}%</div></div>
             <div class="kpi-box" style="border-color:var(--externo);"><div class="kpi-label">Tareas Bloqueadas (Histórico)</div><div class="kpi-value" style="color:var(--externo);">${bloqueadasExternas}</div></div>
             <div class="kpi-box"><div class="kpi-label">Tareas Cerradas (Histórico)</div><div class="kpi-value">${db_historico.length}</div></div>
           `;
+          if(typeof indRender === 'function') indRender({ inicio, fin, etiqueta, vend: filtroVendedor, linea: filtroLinea, ganadas, historialF, anio: repAnioGlobal() });
         }
 
         // ==========================================

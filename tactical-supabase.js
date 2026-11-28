@@ -566,6 +566,8 @@ function tacticalFichaKanbanDeDb(r, lineas, checklist, fotos){
     responsable: r.responsable, origen: r.origen, disenoAprobado: !!r.diseno_aprobado, fechaCreacion: r.created_at,
     opNotasManual: r.op_notas_manual||'', vendedor: r.vendedor||'',
     orden: r.orden==null ? null : Number(r.orden),
+    // Conde 2026-11-28: fechas de cada cambio de columna (null = la columna todavía no existe en Supabase).
+    historialColumnas: r.historial_columnas === undefined ? null : (Array.isArray(r.historial_columnas) ? r.historial_columnas : []),
     lineas: lineas||[], checklist: checklist||[], fotos: fotos||[],
   };
 }
