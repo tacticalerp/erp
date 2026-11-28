@@ -488,15 +488,18 @@ const PRECIOS_B2C = {
   b2cCorteMin1000: (TACTICAL_PRECIOS_OVERRIDE.b2cCorteMin1000 != null) ? TACTICAL_PRECIOS_OVERRIDE.b2cCorteMin1000 : 30,
   b2cLimpiezaMin30: (TACTICAL_PRECIOS_OVERRIDE.b2cLimpiezaMin30 != null) ? TACTICAL_PRECIOS_OVERRIDE.b2cLimpiezaMin30 : 4,
   b2cLimpiezaMin1000: (TACTICAL_PRECIOS_OVERRIDE.b2cLimpiezaMin1000 != null) ? TACTICAL_PRECIOS_OVERRIDE.b2cLimpiezaMin1000 : 30,
-  b2cManoObraMinuto: (TACTICAL_PRECIOS_OVERRIDE.b2cManoObraMinuto != null) ? TACTICAL_PRECIOS_OVERRIDE.b2cManoObraMinuto : 125,
+  b2cManoObraMinuto: (TACTICAL_PRECIOS_OVERRIDE.b2cManoObraMinuto != null) ? TACTICAL_PRECIOS_OVERRIDE.b2cManoObraMinuto : 300,
   b2cDisenoMinChico: (TACTICAL_PRECIOS_OVERRIDE.b2cDisenoMinChico != null) ? TACTICAL_PRECIOS_OVERRIDE.b2cDisenoMinChico : 5,
   b2cDisenoMinGrande: (TACTICAL_PRECIOS_OVERRIDE.b2cDisenoMinGrande != null) ? TACTICAL_PRECIOS_OVERRIDE.b2cDisenoMinGrande : 10,
-  b2cDisenoMinuto: (TACTICAL_PRECIOS_OVERRIDE.b2cDisenoMinuto != null) ? TACTICAL_PRECIOS_OVERRIDE.b2cDisenoMinuto : 125,
+  b2cDisenoMinuto: (TACTICAL_PRECIOS_OVERRIDE.b2cDisenoMinuto != null) ? TACTICAL_PRECIOS_OVERRIDE.b2cDisenoMinuto : 300,
   b2cComercialMinPedido: (TACTICAL_PRECIOS_OVERRIDE.b2cComercialMinPedido != null) ? TACTICAL_PRECIOS_OVERRIDE.b2cComercialMinPedido : 18,
-  b2cComercialMinuto: (TACTICAL_PRECIOS_OVERRIDE.b2cComercialMinuto != null) ? TACTICAL_PRECIOS_OVERRIDE.b2cComercialMinuto : 125,
+  b2cComercialMinuto: (TACTICAL_PRECIOS_OVERRIDE.b2cComercialMinuto != null) ? TACTICAL_PRECIOS_OVERRIDE.b2cComercialMinuto : 300,
   b2cBolsa: (TACTICAL_PRECIOS_OVERRIDE.b2cBolsa != null) ? TACTICAL_PRECIOS_OVERRIDE.b2cBolsa : 2500,
   b2cCaja: (TACTICAL_PRECIOS_OVERRIDE.b2cCaja != null) ? TACTICAL_PRECIOS_OVERRIDE.b2cCaja : 2500,
   b2cMono: (TACTICAL_PRECIOS_OVERRIDE.b2cMono != null) ? TACTICAL_PRECIOS_OVERRIDE.b2cMono : 600,
+  b2cInsumosLimpieza30: (TACTICAL_PRECIOS_OVERRIDE.b2cInsumosLimpieza30 != null) ? TACTICAL_PRECIOS_OVERRIDE.b2cInsumosLimpieza30 : 500,
+  b2cInsumosLimpieza1000: (TACTICAL_PRECIOS_OVERRIDE.b2cInsumosLimpieza1000 != null) ? TACTICAL_PRECIOS_OVERRIDE.b2cInsumosLimpieza1000 : 2000,
+  b2cPautaMes: (TACTICAL_PRECIOS_OVERRIDE.b2cPautaMes != null) ? TACTICAL_PRECIOS_OVERRIDE.b2cPautaMes : 600000,
 };
 // Costo de hacer UNA unidad de un rompecabezas personalizado (sin comercial, que va por pedido). medida = "30x40" (cm).
 function tacticalCostoUnidadRompecabezasB2C(fichas, medida){
@@ -508,7 +511,8 @@ function tacticalCostoUnidadRompecabezasB2C(fichas, medida){
   const impresion = areaM2 * P.b2cPlotterM2;
   const base = areaM2 / 0.66 * P.b2cBaseLamina;
   const corte = Math.max(P.b2cCorteMinimo, P.b2cCorteMin1000 * f / 1000 * P.b2cCorteMinuto);
-  const limpieza = entre(P.b2cLimpiezaMin30, P.b2cLimpiezaMin1000) * P.b2cManoObraMinuto;
+  // limpieza = tiempo de la persona + alcohol y trapos (Conde: ~$500 en los pequeños, ~$2.000 en los grandes)
+  const limpieza = entre(P.b2cLimpiezaMin30, P.b2cLimpiezaMin1000) * P.b2cManoObraMinuto + entre(P.b2cInsumosLimpieza30 || 0, P.b2cInsumosLimpieza1000 || 0);
   const diseno = entre(P.b2cDisenoMinChico, P.b2cDisenoMinGrande) * P.b2cDisenoMinuto;
   const empaque = P.b2cBolsa + P.b2cCaja + P.b2cMono;
   return { impresion, base, corte, limpieza, diseno, empaque, total: impresion + base + corte + limpieza + diseno + empaque, sinMedida: !areaM2 };
@@ -562,15 +566,18 @@ const PRECIOS_CAMPOS_PANEL = [
     {clave:"b2cCorteMin1000", etiqueta:"Corte: minutos de uno de 1.000 fichas", base:30},
     {clave:"b2cLimpiezaMin30", etiqueta:"Limpieza: minutos de uno de 30 fichas", base:4},
     {clave:"b2cLimpiezaMin1000", etiqueta:"Limpieza: minutos de uno de 1.000 fichas", base:30},
-    {clave:"b2cManoObraMinuto", etiqueta:"Limpieza: mano de obra ($/minuto)", base:125},
+    {clave:"b2cManoObraMinuto", etiqueta:"Limpieza: mano de obra ($/minuto)", base:300},
     {clave:"b2cDisenoMinChico", etiqueta:"Diseño (ajuste e impresión): minutos de uno pequeño (30 fichas)", base:5},
     {clave:"b2cDisenoMinGrande", etiqueta:"Diseño (ajuste e impresión): minutos de uno grande (1.000 fichas)", base:10},
-    {clave:"b2cDisenoMinuto", etiqueta:"Diseño: costo del minuto ($)", base:125},
+    {clave:"b2cDisenoMinuto", etiqueta:"Diseño: costo del minuto ($)", base:300},
     {clave:"b2cComercialMinPedido", etiqueta:"Comercial: minutos por pedido (cliente)", base:18},
-    {clave:"b2cComercialMinuto", etiqueta:"Comercial: costo del minuto ($)", base:125},
+    {clave:"b2cComercialMinuto", etiqueta:"Comercial: costo del minuto ($)", base:300},
     {clave:"b2cBolsa", etiqueta:"Bolsa ($/unidad)", base:2500},
     {clave:"b2cCaja", etiqueta:"Caja ($/unidad)", base:2500},
     {clave:"b2cMono", etiqueta:"Moño ($/unidad)", base:600},
+    {clave:"b2cInsumosLimpieza30", etiqueta:"Insumos de limpieza (alcohol, trapos): uno de 30 fichas ($)", base:500},
+    {clave:"b2cInsumosLimpieza1000", etiqueta:"Insumos de limpieza (alcohol, trapos): uno de 1.000 fichas ($)", base:2000},
+    {clave:"b2cPautaMes", etiqueta:"Pauta en Meta para personalizados ($ al mes)", base:600000},
   ]},
   {grupo:"Costos generales", tipo:"simple", campos:[
     {clave:"disenoNormal", etiqueta:"Diseño (costo normal)", base:40000},

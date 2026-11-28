@@ -192,6 +192,7 @@ function indProductos(ctx){
     const b2c = indPedidosB2CAprobados(ctx.inicio, ctx.fin).filter(p => !ctx.vend || (typeof rpMesComercialDe === 'function' ? rpMesComercialDe(p) : p.vendedor) === ctx.vend);
     const o = { venta: 0, gan: 0, sinCosto: 0 };
     b2c.forEach(p => { const c = typeof tacticalCostoPedidoRompecabezasB2C === 'function' ? tacticalCostoPedidoRompecabezasB2C(p) : null; if (c && (p.total || 0) > 0){ o.venta += p.total; o.gan += p.total - c.total; } else o.sinCosto += p.total || 0; });
+    if (o.venta > 0) o.gan -= indPautaB2CPeriodo(ctx);   // la pauta de Meta también es costo de vender personalizados
     if (o.venta > 0 || o.sinCosto > 0) por.b2c = o;
   }
   const conCosto = Object.keys(por).filter(l => por[l].venta > 0).sort((a, b) => por[b].gan - por[a].gan);
@@ -221,6 +222,16 @@ function indProductos(ctx){
 }
 
 /* ---------- 1b. ¿Cuánto me deja cada rompecabezas personalizado? ---------- */
+// Pauta de Meta del periodo: $/mes x meses, contando solo desde el primer pedido personalizado que tiene el ERP y hasta hoy.
+function indPautaB2CPeriodo(ctx){
+  const mes = (typeof PRECIOS_B2C !== 'undefined' && PRECIOS_B2C.b2cPautaMes) || 0; if (!mes) return 0;
+  const fechas = (typeof db_b2cPedidos !== 'undefined' ? db_b2cPedidos : []).filter(p => p.estado === 'aprobado').map(p => new Date(p.fechaAprobado || p.fecha)).filter(d => !isNaN(d));
+  if (!fechas.length) return 0;
+  const primero = new Date(Math.min(...fechas));
+  const desde = new Date(Math.max(primero, ctx.inicio || primero)), hasta = new Date(Math.min(Date.now(), ctx.fin ? ctx.fin.getTime() : Date.now()));
+  const meses = Math.max(0, (hasta - desde) / (IND_DIA * 30.44));
+  return mes * meses;
+}
 function indRompecabezasPersonalizados(ctx){
   if (typeof tacticalCostoUnidadRompecabezasB2C !== 'function') return '';
   const peds = indPedidosB2CAprobados(ctx.inicio, ctx.fin).filter(p => !ctx.vend || (typeof rpMesComercialDe === 'function' ? rpMesComercialDe(p) : p.vendedor) === ctx.vend);
@@ -241,7 +252,12 @@ function indRompecabezasPersonalizados(ctx){
   const ks = Object.keys(porTam).filter(k => porTam[k].venta > 0).sort((a, b) => porTam[b].venta - porTam[a].venta);
   if (!ks.length) return indCard({ q: '¿Cuánto me deja cada rompecabezas personalizado?', chip: 'Periodo elegido', cuerpo: '<div class="ind-vacio">No hay pedidos personalizados aprobados en este periodo.</div>' });
   const pctT = venta ? Math.round((venta - costo) / venta * 100) : 0;
-  let cuerpo = `<div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-end;margin-bottom:8px;"><div><div class="ind-big">${indM(venta - costo)}</div><div class="ind-sub">te quedaron de ${indM(venta)} vendidos</div></div><div>${indPill('$' + pctT + ' de $100', indNivelMargen(pctT))}</div></div>`;
+  const pauta = indPautaB2CPeriodo(ctx), pctP = venta ? Math.round((venta - costo - pauta) / venta * 100) : 0;
+  let cuerpo = `<div class="ind-tiles" style="margin-bottom:10px;">
+      ${indTile('Vendiste', indM(venta), peds.length + (peds.length === 1 ? ' pedido' : ' pedidos'))}
+      ${indTile('Te queda antes de pauta', indM(venta - costo), '$' + pctT + ' de cada $100', '#5f6e84')}
+      ${pauta ? indTile('Te queda después de pauta', indM(venta - costo - pauta), '$' + pctP + ' de cada $100 · pauta ' + indM(pauta), pctP >= 30 ? '#276738' : (pctP >= 15 ? '#8a5a00' : '#a61b1b')) : ''}
+    </div>`;
   cuerpo += indBarras(ks.slice(0, 8).map(k => { const o = porTam[k]; const pct = Math.round((o.venta - o.costo) / o.venta * 100);
     return { nombre: k, valor: o.venta - o.costo, color: '#805ad5', titulo: `${o.und} und · precio prom. ${indM(o.venta / o.und)} · costo prom. ${indM(o.costo / o.und)}`, der: `<span style="color:#4a5568;margin-right:6px;">${o.und} und</span>${indPill('$' + pct + ' de $100', indNivelMargen(pct))}` }; }));
   // de qué está hecho el costo del tamaño que más se vende
@@ -251,9 +267,11 @@ function indRompecabezasPersonalizados(ctx){
   cuerpo += `<div class="ind-sub" style="margin:10px 0 4px;">Así se reparte el costo de uno de ${indEsc(ks[0])} (${indM(top.total)} + el tiempo del comercial):</div><div class="ind-stack">` +
     partes.map((x, i) => `<div style="flex:${Math.max(6, Math.round(x[1] / tot * 100))};background:${colores[i]};color:#fff;" title="${x[0]}: ${indM(x[1])}">${x[0]} ${indM(x[1])}</div>`).join('') + '</div>';
   const flojo = ks.filter(k => (porTam[k].venta - porTam[k].costo) / porTam[k].venta < 0.22)[0];
-  const hacer = flojo ? `El de <strong>${indEsc(flojo)}</strong> deja poco: revisa su precio o el tiempo de corte y limpieza.` : 'Todos los tamaños dejan buen margen. Si cambian los costos (insumos, corte, empaque), ajústalos en el Panel de Precios → Rompecabezas personalizados.';
+  const pautaPorPedido = peds.length && pauta ? pauta / peds.length : 0;
+  const hacer = (pautaPorPedido ? `Cada pedido cargó en promedio ${indM(pautaPorPedido)} de pauta: vender más pedidos con la misma pauta es lo que más sube la ganancia. ` : '') +
+    (flojo ? `El de <strong>${indEsc(flojo)}</strong> deja poco: revisa su precio o el tiempo de corte y limpieza.` : 'Los costos se ajustan en Panel de Precios → Rompecabezas personalizados.');
   return indCard({ q: '¿Cuánto me deja cada rompecabezas personalizado?', chip: 'Periodo elegido',
-    sub: 'Precio cobrado menos el costo estimado de cada tamaño: plotter (impresión y laminado), base de poliestireno, corte láser, limpieza, diseño, bolsa + caja + moño y el tiempo del comercial. Sin luz, arriendo ni depreciación.', cuerpo, hacer });
+    sub: 'Precio cobrado menos el costo estimado de cada tamaño: plotter (impresión y laminado), base de poliestireno, corte láser, limpieza (tiempo + alcohol y trapos), diseño, bolsa + caja + moño y el tiempo del comercial. Luego se resta la pauta de Meta de esos meses. Sin luz, arriendo ni depreciación.', cuerpo, hacer });
 }
 
 /* ---------- 2. ¿Qué clientes me dejan más plata? ---------- */
