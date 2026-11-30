@@ -46,18 +46,17 @@
   .ind-stack{display:flex;height:22px;border-radius:6px;overflow:hidden;gap:2px;font-size:.7rem}
   .ind-stack>div{display:flex;align-items:center;justify-content:center;white-space:nowrap;overflow:hidden;padding:0 4px}
   .ind-svg{width:100%;height:auto;display:block}
-  @media(max-width:600px){.ind-grid{grid-template-columns:1fr}.ind-fila{grid-template-columns:minmax(70px,105px) minmax(0,1fr) auto}.ind-big{font-size:1.4rem}}
+  .ind-tile .v{overflow-wrap:anywhere}
+  @media(max-width:600px){.ind-grid{grid-template-columns:1fr}.ind-tile .v{font-size:1.08rem}.ind-fila{grid-template-columns:minmax(70px,105px) minmax(0,1fr) auto}.ind-big{font-size:1.4rem}}
   `;
   document.head.appendChild(st);
 })();
 
 /* ---------- utilidades de dibujo ---------- */
 function indEsc(t){ return String(t == null ? '' : t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
-// Plata en corto y fácil de leer: "$48,2 M", "$850 mil", "$9.500".
+// Plata con el valor COMPLETO en pesos: "$278.990.000" (Conde 2026-11-28: "$278 M puede ser 280.010.000 o 278.990.000, dame el dato completo").
 function indM(v){
   v = Math.round(v || 0); const a = Math.abs(v), s = v < 0 ? '-' : '';
-  if (a >= 1e6) return s + '$' + (a / 1e6).toLocaleString('es-CO', { maximumFractionDigits: a >= 1e8 ? 0 : 1 }) + ' M';
-  if (a >= 1e4) return s + '$' + Math.round(a / 1e3).toLocaleString('es-CO') + ' mil';
   return s + '$' + a.toLocaleString('es-CO');
 }
 function indPill(txt, nivel){ return `<span class="ind-pill ind-${nivel || 'neu'}">${txt}</span>`; }

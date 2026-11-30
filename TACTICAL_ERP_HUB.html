@@ -2769,7 +2769,7 @@
     <script src="precios_tactical.js?v=20261128f"></script>
 <script src="tactical-avanzado.js?v=20261128a"></script>
 <script src="tactical-ui.js?v=20261109d"></script>
-<script src="tactical-indicadores.js?v=20261128d"></script>
+<script src="tactical-indicadores.js?v=20261130a"></script>
     <script src="troqueles_tactical.js?v=20261114a"></script>
     <script src="precios_promocionales.js?v=20260919a"></script>
     <script>
@@ -13589,7 +13589,8 @@
         function repAnioGlobal(){ const s = document.getElementById('rep-g-anio'); return (s && s.value) ? parseInt(s.value, 10) : new Date().getFullYear(); }
         function repMillones(v){
           if(v == null || isNaN(v)) return '—';
-          return Math.abs(v) >= 1000000 ? '$' + (v / 1000000).toLocaleString('es-CO', { maximumFractionDigits: 0 }) + ' M' : cotFormatoCop(v);
+          // Conde 2026-11-28: "dame el dato completo" -- ya no se redondea a millones.
+          return (v < 0 ? '-' : '') + '$' + Math.abs(Math.round(v)).toLocaleString('es-CO');
         }
         function repInitFiltrosGlobales(){
           const selA = document.getElementById('rep-g-anio');
