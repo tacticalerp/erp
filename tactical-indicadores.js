@@ -274,7 +274,7 @@ function indRompecabezasPersonalizados(ctx){
   const hacer = (pautaPorPedido ? `Cada pedido cargó en promedio ${indM(pautaPorPedido)} de pauta y tiempo comercial: vender más pedidos con la misma pauta y la misma comercial es lo que más sube la ganancia. ` : '') +
     (flojo ? `El de <strong>${indEsc(flojo)}</strong> deja poco: revisa su precio o el tiempo de corte y limpieza.` : 'Los costos se ajustan en Panel de Precios → Rompecabezas personalizados.');
   return indCard({ q: '¿Cuánto me deja cada rompecabezas personalizado?', chip: 'Periodo elegido',
-    sub: 'Precio cobrado menos el costo estimado de cada tamaño: plotter (impresión y laminado), base de poliestireno, corte láser, limpieza (tiempo + alcohol y trapos), diseño, bolsa + caja + moño. Luego se restan los gastos mensuales de la línea: la pauta de Meta y el % del costo de la comercial (también atiende a quienes no compran). Sin luz, arriendo ni depreciación.', cuerpo, hacer });
+    sub: 'Precio cobrado menos el costo estimado de cada tamaño: plotter (impresión y laminado al costo real de gran formato), base de poliestireno, corte láser, limpieza (tiempo + alcohol y trapos), diseño, bolsa + caja + moño. Luego se restan los gastos mensuales de la línea: la pauta de Meta y el % del costo de la comercial (también atiende a quienes no compran). Sin luz, arriendo ni depreciación.', cuerpo, hacer });
 }
 
 /* ---------- 2. ¿Qué clientes me dejan más plata? ---------- */

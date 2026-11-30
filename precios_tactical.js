@@ -480,7 +480,6 @@ const PRECIOS_CORTE_LASER_IMAN_COP = (TACTICAL_PRECIOS_OVERRIDE.corteLaserIman !
    Costo por unidad para el indicador "¿Cuánto me deja cada rompecabezas personalizado?". Valores dados por Conde; los que no
    dio (costo del minuto de diseño y comercial) arrancan en la mano de obra de planta del ERP ($125/min). Editables en el Panel. */
 const PRECIOS_B2C = {
-  b2cPlotterM2: (TACTICAL_PRECIOS_OVERRIDE.b2cPlotterM2 != null) ? TACTICAL_PRECIOS_OVERRIDE.b2cPlotterM2 : 20000,
   b2cBaseLamina: (TACTICAL_PRECIOS_OVERRIDE.b2cBaseLamina != null) ? TACTICAL_PRECIOS_OVERRIDE.b2cBaseLamina : 14000,
   b2cMermaPct: (TACTICAL_PRECIOS_OVERRIDE.b2cMermaPct != null) ? TACTICAL_PRECIOS_OVERRIDE.b2cMermaPct : 10,
   b2cCorteMinuto: (TACTICAL_PRECIOS_OVERRIDE.b2cCorteMinuto != null) ? TACTICAL_PRECIOS_OVERRIDE.b2cCorteMinuto : 480,
@@ -508,9 +507,13 @@ function tacticalCostoUnidadRompecabezasB2C(fichas, medida){
   const P = PRECIOS_B2C, f = Math.max(1, Number(fichas) || 0);
   const m = String(medida || '').match(/([\d.,]+)\s*x\s*([\d.,]+)/i);
   const w = m ? parseFloat(m[1].replace(',', '.')) : 0, h = m ? parseFloat(m[2].replace(',', '.')) : 0;
-  const areaM2 = (w * h / 10000) * (1 + (P.b2cMermaPct || 0) / 100);
+  const areaReal = w * h / 10000;
+  const areaM2 = areaReal * (1 + (P.b2cMermaPct || 0) / 100);
   const entre = (a, b) => a + (b - a) * Math.min(1, Math.max(0, (f - 30) / 970));   // de 30 a 1.000 fichas, en línea recta
-  const impresion = areaM2 * P.b2cPlotterM2;
+  // Conde 2026-11-30: "actualiza esos precios para calcular el precio de los rompecabezas personalizados" -- la impresión + laminado en
+  // plotter ya no es un valor fijo ($20.000/m²): sale del costo REAL de gran formato (vinilo laminado: uso de máquina + material +
+  // laminado, que ya incluye su desperdicio de rollo). Una sola fuente: si cambia algo del plotter en el Panel, cambia aquí también.
+  const impresion = areaReal * tacticalCostoGranFormatoM2('viniloLaminado').total;
   const base = areaM2 / 0.66 * P.b2cBaseLamina;
   const corte = Math.max(P.b2cCorteMinimo, P.b2cCorteMin1000 * f / 1000 * P.b2cCorteMinuto);
   // limpieza = tiempo de la persona + alcohol y trapos (Conde: ~$500 en los pequeños, ~$2.000 en los grandes)
@@ -532,6 +535,51 @@ function tacticalCostoPedidoRompecabezasB2C(pedido){
   if(!items.length) return null;
   total += PRECIOS_B2C.b2cComercialMinPedido * PRECIOS_B2C.b2cComercialMinuto;
   return { total, sinMedida };
+}
+
+/* ---- GRAN FORMATO (plotter ecosolvente 1,80 m, 4 tintas) -- Conde 2026-11-30 ----
+   "Quiero que tengas los precios en los costos para la calculadora que se creará de gran formato: maneja ese precio base y luego
+   generamos el incremento según el producto." Aquí solo vive el COSTO por m² (sin margen); la calculadora de gran formato (por
+   construir) le pondrá el margen por producto. Datos de Conde: plotter $19 M, cabezal $1,5 M, ~60 m²/mes, tinta $100.000/L, se
+   prende ~1 h al día, lo opera la diseñadora ($2.500.000/mes). Supuestos míos (editables): vida 5 años, cabezal cada 24 meses,
+   mantenimiento $80.000/mes, 8 ml de tinta por m², 5 min de operario por m², materiales y laminado del mercado. Con los valores
+   base: uso de máquina $10.381/m²; costo banner y vinilo blanco $15.556/m²; vinilo laminado $21.740/m². */
+const PRECIOS_GRAN_FORMATO = {
+  gfPlotterPrecio: (TACTICAL_PRECIOS_OVERRIDE.gfPlotterPrecio != null) ? TACTICAL_PRECIOS_OVERRIDE.gfPlotterPrecio : 19000000,
+  gfPlotterVidaMeses: (TACTICAL_PRECIOS_OVERRIDE.gfPlotterVidaMeses != null) ? TACTICAL_PRECIOS_OVERRIDE.gfPlotterVidaMeses : 60,
+  gfCabezalPrecio: (TACTICAL_PRECIOS_OVERRIDE.gfCabezalPrecio != null) ? TACTICAL_PRECIOS_OVERRIDE.gfCabezalPrecio : 1500000,
+  gfCabezalMeses: (TACTICAL_PRECIOS_OVERRIDE.gfCabezalMeses != null) ? TACTICAL_PRECIOS_OVERRIDE.gfCabezalMeses : 24,
+  gfMantenimientoMes: (TACTICAL_PRECIOS_OVERRIDE.gfMantenimientoMes != null) ? TACTICAL_PRECIOS_OVERRIDE.gfMantenimientoMes : 80000,
+  gfLuzMes: (TACTICAL_PRECIOS_OVERRIDE.gfLuzMes != null) ? TACTICAL_PRECIOS_OVERRIDE.gfLuzMes : 33000,
+  gfLimpiezasMes: (TACTICAL_PRECIOS_OVERRIDE.gfLimpiezasMes != null) ? TACTICAL_PRECIOS_OVERRIDE.gfLimpiezasMes : 17600,
+  gfM2Mes: (TACTICAL_PRECIOS_OVERRIDE.gfM2Mes != null) ? TACTICAL_PRECIOS_OVERRIDE.gfM2Mes : 60,
+  gfTintaLitro: (TACTICAL_PRECIOS_OVERRIDE.gfTintaLitro != null) ? TACTICAL_PRECIOS_OVERRIDE.gfTintaLitro : 100000,
+  gfTintaMlM2: (TACTICAL_PRECIOS_OVERRIDE.gfTintaMlM2 != null) ? TACTICAL_PRECIOS_OVERRIDE.gfTintaMlM2 : 8,
+  gfOperarioSueldoMes: (TACTICAL_PRECIOS_OVERRIDE.gfOperarioSueldoMes != null) ? TACTICAL_PRECIOS_OVERRIDE.gfOperarioSueldoMes : 2500000,
+  gfOperarioHorasMes: (TACTICAL_PRECIOS_OVERRIDE.gfOperarioHorasMes != null) ? TACTICAL_PRECIOS_OVERRIDE.gfOperarioHorasMes : 192,
+  gfOperarioMinM2: (TACTICAL_PRECIOS_OVERRIDE.gfOperarioMinM2 != null) ? TACTICAL_PRECIOS_OVERRIDE.gfOperarioMinM2 : 5,
+  gfMermaPct: (TACTICAL_PRECIOS_OVERRIDE.gfMermaPct != null) ? TACTICAL_PRECIOS_OVERRIDE.gfMermaPct : 15,
+  gfBannerM2: (TACTICAL_PRECIOS_OVERRIDE.gfBannerM2 != null) ? TACTICAL_PRECIOS_OVERRIDE.gfBannerM2 : 4500,
+  gfViniloBlancoM2: (TACTICAL_PRECIOS_OVERRIDE.gfViniloBlancoM2 != null) ? TACTICAL_PRECIOS_OVERRIDE.gfViniloBlancoM2 : 4500,
+  gfLaminadoM2: (TACTICAL_PRECIOS_OVERRIDE.gfLaminadoM2 != null) ? TACTICAL_PRECIOS_OVERRIDE.gfLaminadoM2 : 5000,
+  gfLaminarMinM2: (TACTICAL_PRECIOS_OVERRIDE.gfLaminarMinM2 != null) ? TACTICAL_PRECIOS_OVERRIDE.gfLaminarMinM2 : 2,
+};
+// Costo por m² de un material de gran formato. material: 'banner' | 'vinilo' | 'viniloLaminado'. Devuelve el desglose.
+function tacticalCostoGranFormatoM2(material){
+  const G = PRECIOS_GRAN_FORMATO;
+  const m2Mes = Math.max(1, G.gfM2Mes || 1);
+  const minutoOperario = (G.gfOperarioSueldoMes || 0) / Math.max(1, G.gfOperarioHorasMes || 1) / 60;
+  const fijoMes = (G.gfPlotterPrecio || 0) / Math.max(1, G.gfPlotterVidaMeses || 1) + (G.gfCabezalPrecio || 0) / Math.max(1, G.gfCabezalMeses || 1)
+    + (G.gfMantenimientoMes || 0) + (G.gfLuzMes || 0) + (G.gfLimpiezasMes || 0);
+  const fijoM2 = fijoMes / m2Mes;
+  const tinta = (G.gfTintaMlM2 || 0) / 1000 * (G.gfTintaLitro || 0);
+  const operario = (G.gfOperarioMinM2 || 0) * minutoOperario;
+  const maquina = fijoM2 + tinta + operario;
+  const merma = 1 + (G.gfMermaPct || 0) / 100;
+  const base = material === 'banner' ? G.gfBannerM2 : G.gfViniloBlancoM2;
+  const materialM2 = (base || 0) * merma;
+  const laminado = material === 'viniloLaminado' ? (G.gfLaminadoM2 || 0) * merma + (G.gfLaminarMinM2 || 0) * minutoOperario : 0;
+  return { fijoMes, fijoM2, tinta, operario, maquina, material: materialM2, laminado, total: maquina + materialM2 + laminado, minutoOperario };
 }
 
 /* ---- COSTOS GENERALES (aplican a toda cotización) ---- */
@@ -559,8 +607,7 @@ const PRECIOS_CAMPOS_PANEL = [
     {clave:"imanC5Lamina", etiqueta:"Lámina Imán C5 100x60cm ($/lámina)", base:12000},
     {clave:"corteLaserIman", etiqueta:"Corte láser imán ($/pieza -- AJUSTAR con proveedor real)", base:500},
   ]},
-  {grupo:"Rompecabezas personalizados (costo por unidad, para saber cuánto deja cada uno)", tipo:"simple", campos:[
-    {clave:"b2cPlotterM2", etiqueta:"Impresión + laminado en plotter ($/m², insumos y tintas, sin luz ni depreciación)", base:20000},
+  {grupo:"Rompecabezas personalizados (costo por unidad, para saber cuánto deja cada uno) -- la impresión + laminado en plotter sale del grupo Gran formato", tipo:"simple", campos:[
     {clave:"b2cBaseLamina", etiqueta:"Base poliestireno: lámina 100x66 cm ($, antes de IVA)", base:14000},
     {clave:"b2cMermaPct", etiqueta:"Desperdicio de material (% extra sobre el tamaño del rompecabezas)", base:10},
     {clave:"b2cCorteMinuto", etiqueta:"Corte láser ($/minuto) -- $800 comercial menos 40%", base:480},
@@ -582,6 +629,26 @@ const PRECIOS_CAMPOS_PANEL = [
     {clave:"b2cPautaMes", etiqueta:"Pauta en Meta para personalizados ($ al mes)", base:600000},
     {clave:"b2cComercialSueldoMes", etiqueta:"Costo mensual de la comercial (Conde: gana $1.400.000 y trabaja el 70% del tiempo)", base:1400000},
     {clave:"b2cComercialPct", etiqueta:"% del tiempo de la comercial dedicado a rompecabezas (incluye a quienes no compran)", base:30},
+  ]},
+  {grupo:"Gran formato: costo por m² (plotter 1,80 m ecosolvente) -- base para la futura calculadora; banner y vinilo blanco ~$15.556/m², vinilo laminado ~$21.740/m²", tipo:"simple", campos:[
+    {clave:"gfPlotterPrecio", etiqueta:"Plotter: precio de compra ($) -- chino 1,80 m, comprado hace ~3 años", base:19000000},
+    {clave:"gfPlotterVidaMeses", etiqueta:"Plotter: meses en que se paga (vida útil)", base:60},
+    {clave:"gfCabezalPrecio", etiqueta:"Cabezal de repuesto ($)", base:1500000},
+    {clave:"gfCabezalMeses", etiqueta:"Cabezal: meses que dura (supuesto)", base:24},
+    {clave:"gfMantenimientoMes", etiqueta:"Mantenimiento: líquido de limpieza, esponjas, filtros ($ al mes, supuesto)", base:80000},
+    {clave:"gfLuzMes", etiqueta:"Luz del plotter ($ al mes; se prende ~1 h al día)", base:33000},
+    {clave:"gfLimpiezasMes", etiqueta:"Tinta de las limpiezas al prender ($ al mes)", base:17600},
+    {clave:"gfM2Mes", etiqueta:"m² impresos al mes (todo lo del plotter, incluidos rompecabezas)", base:60},
+    {clave:"gfTintaLitro", etiqueta:"Tinta ecosolvente 4 colores ($ por litro)", base:100000},
+    {clave:"gfTintaMlM2", etiqueta:"Tinta: ml por m² impreso", base:8},
+    {clave:"gfOperarioSueldoMes", etiqueta:"Quien opera el plotter: costo mensual ($) -- diseñadora", base:2500000},
+    {clave:"gfOperarioHorasMes", etiqueta:"Quien opera el plotter: horas de trabajo al mes", base:192},
+    {clave:"gfOperarioMinM2", etiqueta:"Minutos de operario por m² (archivo, cargar rollo, vigilar, bajar y cortar)", base:5},
+    {clave:"gfMermaPct", etiqueta:"Desperdicio de material (% extra: márgenes, pruebas, puntas de rollo)", base:15},
+    {clave:"gfBannerM2", etiqueta:"Banner 13 oz ($ por m² de material)", base:4500},
+    {clave:"gfViniloBlancoM2", etiqueta:"Vinilo blanco ($ por m² de material)", base:4500},
+    {clave:"gfLaminadoM2", etiqueta:"Laminado frío ($ por m² de material, supuesto)", base:5000},
+    {clave:"gfLaminarMinM2", etiqueta:"Minutos de operario para laminar 1 m²", base:2},
   ]},
   {grupo:"Costos generales", tipo:"simple", campos:[
     {clave:"disenoNormal", etiqueta:"Diseño (costo normal)", base:40000},
