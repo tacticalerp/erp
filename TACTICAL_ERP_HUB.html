@@ -2211,6 +2211,8 @@
                                 <select id="doc-condicionPago">
                                     <option value="contado">Contado</option>
                                     <option value="credito1">Crédito 1 día</option>
+                                    <option value="credito7">Crédito 7 días</option>
+                                    <option value="credito14">Crédito 14 días</option>
                                     <option value="credito30">Crédito 30 días</option>
                                     <option value="anticipo50">Anticipo 50%</option>
                                 </select>
@@ -3733,6 +3735,12 @@
                 if (sectionId === 'rep-rompe-pers') {
                     [rpChartMeses, rpChartAnual].forEach(c => { if (c) c.resize(); });
                 }
+                // Conde 2026-11-30: "al hacer facturas de proveedor actualizar el informe en cuentas por
+                // pagar" -- el informe solo se redibujaba si el acordeón estaba ABIERTO justo al guardar;
+                // si estaba cerrado, al abrirlo después mostraba el resultado viejo (sin la factura nueva).
+                // Ahora se redibuja cada vez que se abre.
+                if (sectionId === 'cont-informes' && typeof contInformeRender === 'function') contInformeRender();
+                if (sectionId === 'cont-cartera' && typeof renderCartera === 'function') renderCartera();
             }
         }
 
@@ -14740,7 +14748,8 @@
             const reteiva = (tipoDoc === 'factura' && aplicaReteiva) ? contReteivaForm(iva) : 0;
             const totalDocumento = valorBruto + iva - reteiva;
             const totalCobrar = totalDocumento + valorEnvio;
-            const fechaVencimiento = condicionPago === 'credito30' ? contSumarDias(fechaDoc,30) : (condicionPago === 'credito1' ? contSumarDias(fechaDoc,1) : (condicionPago === 'contado' ? fechaDoc : ''));
+            const DIAS_CREDITO = { credito1: 1, credito7: 7, credito14: 14, credito30: 30 };
+            const fechaVencimiento = DIAS_CREDITO[condicionPago] ? contSumarDias(fechaDoc, DIAS_CREDITO[condicionPago]) : (condicionPago === 'contado' ? fechaDoc : '');
 
             if(docVentaEditandoId){
                 const idx = db_docventa.findIndex(d => d.id === docVentaEditandoId);
