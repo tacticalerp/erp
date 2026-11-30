@@ -659,7 +659,7 @@
             /* Conde 2026-10-14: tocar la fila la despliega y se lee TODO el texto. Cerrada, la descripción no recibe
                toques (así el toque llega a la fila y no abre el teclado); desplegada, el <input> de una línea se
                reemplaza por el texto completo con saltos de línea, y al tocarlo vuelve a ser editable. */
-            #view-tareas tr:not(.tarea-expandida) .task-desc { pointer-events: none !important; }
+            #view-tareas tr:not(.tarea-expandida) .task-desc:not(:placeholder-shown) { pointer-events: none !important; }
             #view-tareas tr.tarea-expandida td.td-tarea { flex: 1 1 100%; align-items: flex-start; }
             #view-tareas tr.tarea-expandida .task-desc-full:not(:empty),
             #view-tareas tr.tarea-expandida .task-espec-full:not(:empty) {
@@ -3758,7 +3758,12 @@
             });
             filas.forEach(tr => tbody.appendChild(tr));
         }
-        function guardarFila(tr){
+        function taskGuardarPronto(tr){
+            if(!tr) return;
+            clearTimeout(tr._tGuardar);
+            tr._tGuardar = setTimeout(() => { if(tr.isConnected) guardarFila(tr, true); }, 1200);   // sin reordenar: mover la fila quitaría el cursor
+        }
+        function guardarFila(tr, sinReordenar){
             if(!tr || !tr.dataset.id) return;
             const area = tr.closest('table').id.replace('table-','');
             const desc = tr.querySelector('.task-desc').value;
@@ -3775,7 +3780,7 @@
                 id: tr.dataset.id, area, desc, espec, emp, status, aclaracion, fechaLimite, proyectoId: tr.dataset.proyecto || null,
                 fechaOrigen: tr.dataset.fechaOrigen, orden: parseFloat(tr.dataset.orden),
             });
-            taskReordenarTabla(area);
+            if(!sinReordenar) taskReordenarTabla(area);
         }
 
         // Conde 2026-08-19: en cuanto una tarea queda Lista/Finalizada, se archiva
@@ -3856,9 +3861,9 @@
                     <button type="button" class="task-toggle" onclick="taskToggleExpandir(this)" title="Ver más detalles">▶</button>
                     <span class="task-proy-tag" style="display:none;"></span>
                     <div class="task-desc-full" onclick="taskEditarTexto(this,'desc')" title="Toca para editar"></div>
-                    <input type="text" style="width:95%; font-weight:bold;" placeholder="Escriba la tarea..." value="${tacticalEscAttr(desc)}" class="task-desc" onchange="guardarFila(this.closest('tr'))" onblur="taskTerminarEdicion(this)">
+                    <input type="text" style="width:95%; font-weight:bold;" placeholder="Escriba la tarea..." value="${tacticalEscAttr(desc)}" class="task-desc" oninput="taskGuardarPronto(this.closest('tr'))" onchange="guardarFila(this.closest('tr'))" onblur="taskTerminarEdicion(this)">
                 </td>
-                <td class="td-detalle td-detalle-desktop"><div class="task-espec-full" onclick="taskEditarTexto(this,'espec')" title="Toca para editar"></div><input type="text" class="task-espec" placeholder="${inputPlaceholder}" value="${tacticalEscAttr(espec)}" onchange="guardarFila(this.closest('tr'))" onblur="taskTerminarEdicion(this)"></td>
+                <td class="td-detalle td-detalle-desktop"><div class="task-espec-full" onclick="taskEditarTexto(this,'espec')" title="Toca para editar"></div><input type="text" class="task-espec" placeholder="${inputPlaceholder}" value="${tacticalEscAttr(espec)}" oninput="taskGuardarPronto(this.closest('tr'))" onchange="guardarFila(this.closest('tr'))" onblur="taskTerminarEdicion(this)"></td>
                 <td class="td-responsable${assignedList.length ? ' resp-colapsable' : ''}">
                     <span class="resp-corto" title="Responsable(s) -- ver completo en ▶"></span>
                     <div class="task-emp-list" data-emp='${JSON.stringify(assignedList)}'></div>
@@ -3898,6 +3903,16 @@
             taskActualizarEntregaTexto(tr);
             taskPintarProyecto(tr);
             taskReordenarTabla(area);
+            // Conde 2026-11-30: "Diseño no puede colocar tareas nuevas, las que coloca no quedan" -- en celular la fila nueva nacía
+            // cerrada: el primer toque solo la abría y lo que se escribía no llegaba al campo. Ahora la fila nueva (botón "+ Añadir")
+            // nace abierta y con el cursor listo para escribir.
+            if(!id){
+              tr.classList.add('tarea-expandida');
+              const tg = tr.querySelector('.task-toggle'); if(tg) tg.textContent = '▼';
+              const inp = tr.querySelector('.task-desc');
+              // foco en el mismo toque (iPhone solo abre el teclado si el foco ocurre dentro del toque, no después)
+              if(inp){ try { inp.focus(); inp.scrollIntoView({ block:'center' }); } catch(e){} }
+            }
         }
         // "que al escribir la fecha automaticamente tome 2026" -- al enfocar un campo de fecha
         // límite vacío, se precarga con el día/mes de hoy pero año 2026, para no tener que teclear
@@ -5690,14 +5705,30 @@
             const foto = ficha.fotos[idx];
             if(!confirm(`¿Quitar la imagen "${foto.etiqueta||'sin nombre'}"?`)) return;
             tacticalEliminarFotoFichaRemoto(fichaId, foto.url);
-            tacticalEliminarFotosStorage([foto.url]);
             ficha.fotos.splice(idx,1);
+            // Conde 2026-11-30: al separar un pedido en una ficha por producto, las fichas comparten la MISMA foto. Quitarla de una
+            // ficha borraba el archivo y la foto quedaba rota en todas las demás. Ahora el archivo solo se borra si ninguna otra
+            // ficha (ni ningún producto) lo sigue usando.
+            if(!kanbanFotoEnUso(foto.url)) tacticalEliminarFotosStorage([foto.url]);
             renderKanban();
         }
         // Conde 2026-09-08: "si hay una foto de portada tambien la pueda eliminar" -- la "portada"
         // (primeraFoto en renderFichaKanbanHtml) puede venir de 2 lugares distintos: la línea de la
         // cotización (f.lineas[i].fotoUrl, ej. la elegida en Cotización Manual al aprobarla) o la
         // galería de "Imágenes de referencia" (f.fotos[0]) -- se limpia la que corresponda.
+        function kanbanFotoEnUso(url){
+          if(!url) return false;
+          return db_kanban.some(f => (f.fotos||[]).some(p => p && p.url === url) || (f.lineas||[]).some(l => l && l.fotoUrl === url));
+        }
+        // Foto que ya no existe en el almacenamiento: en vez del ícono roto con el nombre del cliente, un recuadro gris.
+        function kanbanFotoRota(img){
+          img.onerror = null;
+          const caja = document.createElement('div');
+          caja.title = 'Esta foto ya no está disponible (se borró del almacenamiento). Súbela de nuevo en "Ver detalle".';
+          caja.style.cssText = 'width:100%; height:100%; min-height:60px; display:flex; align-items:center; justify-content:center; text-align:center; background:#edf2f7; color:#718096; font-size:10px; line-height:1.2; border-radius:6px; border:1px dashed #cbd5e0; padding:4px; box-sizing:border-box;';
+          caja.textContent = 'Foto no disponible';
+          img.replaceWith(caja);
+        }
         function eliminarFotoPortadaFicha(fichaId){
             const ficha = db_kanban.find(x=>x.id===fichaId);
             if(!ficha) return;
@@ -7797,7 +7828,7 @@
           const n = fotos.length, i = Math.min(kanbanCarruselIdx[f.id] || 0, n - 1), it = fotos[i];
           return `<div class="kb-carr" data-carr="${f.id}" onclick="event.stopPropagation();">
             <div class="kb-carr-marco">
-              <img class="kb-carr-img" src="${it.url}" alt="" title="Toca para ver grande" onclick="kanbanAbrirCarrusel('${f.id}')">
+              <img class="kb-carr-img" src="${it.url}" alt="" onerror="kanbanFotoRota(this)" title="Toca para ver grande" onclick="kanbanAbrirCarrusel('${f.id}')">
               <button type="button" class="kb-carr-nav kb-carr-izq" onclick="kanbanCarruselIr('${f.id}',-1)" title="Foto anterior">‹</button>
               <button type="button" class="kb-carr-nav kb-carr-der" onclick="kanbanCarruselIr('${f.id}',1)" title="Foto siguiente">›</button>
               <span class="kb-carr-cont">${i + 1} / ${n}</span>
@@ -7887,7 +7918,7 @@
           // había forma de quitarla si venía de la línea de la cotización (fotoUrl), solo las de la
           // galería de "Imágenes de referencia" tenían botón de borrar.
           const fotoHtml = primeraFoto ? `<div style="position:relative; float:left; width:132px; margin:0 10px 6px 0;">
-              <img src="${primeraFoto}" alt="${f.nombreCli}" title="Toca para ver completa" style="width:132px; height:132px; object-fit:cover; border-radius:6px; border:1px solid #e2e8f0; cursor:zoom-in; display:block;" onclick="event.stopPropagation(); tacticalAmpliarImagen('${primeraFoto}','${f.nombreCli}')">
+              <img src="${primeraFoto}" alt="" onerror="kanbanFotoRota(this)" title="Toca para ver completa" style="width:132px; height:132px; object-fit:cover; border-radius:6px; border:1px solid #e2e8f0; cursor:zoom-in; display:block;" onclick="event.stopPropagation(); tacticalAmpliarImagen('${primeraFoto}','${f.nombreCli}')">
               <button type="button" onclick="event.stopPropagation(); eliminarFotoPortadaFicha('${f.id}')" title="Quitar esta foto de portada" style="position:absolute; top:-7px; right:-7px; background:var(--peligro); color:#fff; border:none; border-radius:50%; width:19px; height:19px; font-size:12px; line-height:1; cursor:pointer; padding:0;">×</button>
             </div>` : '';
           // Título recortado a ~40 caracteres (no CSS ellipsis -- con tarjetas angostas de 300px el
@@ -7919,7 +7950,7 @@
           // pastilla corta ("📅 4d" en vez de la fecha completa) para que no se vaya a 2 líneas.
           // Conde 2026-11-28: foto 30% más grande (56 -> 73 px) y luego 20% más (73 -> 88 px; abierta 110 -> 132 px) y "N fotos" SIEMPRE que la ficha tenga más de una (contando las de referencia).
           const totalFotos = kanbanTotalFotos(f);
-          const fotoCompactaHtml = fotosLin.length>=2 ? `<div style="position:relative; float:left; width:88px; height:88px; margin:0 8px 4px 0; cursor:zoom-in;" title="Toca para ver las ${fotosLin.length} fotos, cada una con su medida y fichas" onclick="event.stopPropagation(); kanbanAbrirCarrusel('${f.id}')"><img src="${fotosLin[Math.min(kanbanCarruselIdx[f.id]||0, fotosLin.length-1)].url}" alt="${f.nombreCli}" style="width:88px; height:88px; object-fit:cover; border-radius:6px; border:1px solid #e2e8f0; display:block;"><span class="kb-carr-badge">${Math.max(totalFotos, fotosLin.length)} fotos</span></div>` : primeraFoto ? `<div style="position:relative; float:left; width:88px; height:88px; margin:0 8px 4px 0;"><img src="${primeraFoto}" alt="${f.nombreCli}" title="${totalFotos > 1 ? 'Esta ficha tiene ' + totalFotos + ' fotos: ábrela (Ver detalle) para verlas todas' : 'Toca para ver completa'}" style="width:88px; height:88px; object-fit:cover; border-radius:6px; border:1px solid #e2e8f0; cursor:zoom-in; display:block;" onclick="event.stopPropagation(); tacticalAmpliarImagen('${primeraFoto}','${f.nombreCli}')">${totalFotos > 1 ? `<span class="kb-carr-badge">${totalFotos} fotos</span>` : ''}</div>` : '';
+          const fotoCompactaHtml = fotosLin.length>=2 ? `<div style="position:relative; float:left; width:88px; height:88px; margin:0 8px 4px 0; cursor:zoom-in;" title="Toca para ver las ${fotosLin.length} fotos, cada una con su medida y fichas" onclick="event.stopPropagation(); kanbanAbrirCarrusel('${f.id}')"><img src="${fotosLin[Math.min(kanbanCarruselIdx[f.id]||0, fotosLin.length-1)].url}" alt="" onerror="kanbanFotoRota(this)" style="width:88px; height:88px; object-fit:cover; border-radius:6px; border:1px solid #e2e8f0; display:block;"><span class="kb-carr-badge">${Math.max(totalFotos, fotosLin.length)} fotos</span></div>` : primeraFoto ? `<div style="position:relative; float:left; width:88px; height:88px; margin:0 8px 4px 0;"><img src="${primeraFoto}" alt="" onerror="kanbanFotoRota(this)" title="${totalFotos > 1 ? 'Esta ficha tiene ' + totalFotos + ' fotos: ábrela (Ver detalle) para verlas todas' : 'Toca para ver completa'}" style="width:88px; height:88px; object-fit:cover; border-radius:6px; border:1px solid #e2e8f0; cursor:zoom-in; display:block;" onclick="event.stopPropagation(); tacticalAmpliarImagen('${primeraFoto}','${f.nombreCli}')">${totalFotos > 1 ? `<span class="kb-carr-badge">${totalFotos} fotos</span>` : ''}</div>` : '';
           // Conde 2026-09-18: "que el texto tenga unos 15 o 20 caracteres mas" -- subido de 26 a 45.
           const tituloCortoCompacto = cotTextoConNegrilla(tituloTexto.length > 45 ? tituloTexto.slice(0,45).trim() + '…' : tituloTexto);
           let dueCompactoHtml;
@@ -7986,7 +8017,7 @@
           // automática arriba) pero disponible en cualquier ficha (Conde 2026-08-12).
           const fotosGaleriaHtml = (f.fotos||[]).map((foto,i) => `
             <div class="kanban-foto-item">
-              <img src="${foto.url}" alt="${foto.etiqueta||''}" title="Toca para ver completa" style="cursor:zoom-in;" onclick="event.stopPropagation(); tacticalAmpliarImagen('${foto.url}','${foto.etiqueta||''}')">
+              <img src="${foto.url}" alt="" onerror="kanbanFotoRota(this)" title="Toca para ver completa" style="cursor:zoom-in;" onclick="event.stopPropagation(); tacticalAmpliarImagen('${foto.url}','${foto.etiqueta||''}')">
               <div class="kanban-foto-etiqueta">${foto.etiqueta||'Sin nombre'}</div>
               <button class="kanban-foto-del" onclick="event.stopPropagation(); eliminarFotoFicha('${f.id}',${i})" title="Quitar esta imagen">×</button>
             </div>`).join('');
