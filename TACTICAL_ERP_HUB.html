@@ -4594,6 +4594,15 @@
           try { db_proyectos = await tacticalProyectosCargar(); } catch(e){ console.error('Proyectos:', e); db_proyectos = []; }
           const tareas = await tacticalTareasCargar();
           db_historico = tareas.historico;
+          // Conde 2026-11-30: "la tarea de facturar los productos ya entregados pasó a Administrativo, quítala de Comercial" -- desde
+          // 2026-10-21 la tarea automática nace en Administrativo, pero las que se crearon antes seguían abiertas en Comercial. Se
+          // mueven solas (no se borran) a Administrativo, que es quien factura.
+          tareas.activas.forEach(t => {
+            if(t.area === 'comercial' && /^\s*facturar\b/i.test(t.desc || '')){
+              t.area = 'administrativo';
+              tacticalSyncTarea(t);
+            }
+          });
           tareas.activas.forEach(t => addTask(t.area, t.desc, t.espec, t.emp, t.status, t.id, t.fechaOrigen, t.orden, t.aclaracion, t.fechaLimite, t.proyectoId));
           proyectosRender();
           db_proveedores = await tacticalProveedoresCargar();
