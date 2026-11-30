@@ -3320,6 +3320,7 @@
                 navContainer.style.display = 'block';
                 mainTitle.innerText = "PLAN DE TAREAS TACTICAL";
                 subTitle.innerText = "Gestión Operativa Sincronizada (2026)";
+                if (typeof tareasRefrescar === 'function') tareasRefrescar(true);   // trae lo que otras personas agregaron mientras tanto
                 // Conde 2026-08-23: "gestionar personal sea solo visible para administradores" --
                 // vive dentro de Plan de Tareas (no es una vista propia con su ROLES_POR_VISTA),
                 // así que se oculta la sección entera acá cada vez que se entra a esta vista.
@@ -3769,7 +3770,7 @@
         function taskGuardarPronto(tr){
             if(!tr) return;
             clearTimeout(tr._tGuardar);
-            tr._tGuardar = setTimeout(() => { if(tr.isConnected) guardarFila(tr, true); }, 1200);   // sin reordenar: mover la fila quitaría el cursor
+            tr._tGuardar = setTimeout(() => { tr._tGuardar = null; if(tr.isConnected) guardarFila(tr, true); }, 1200);   // sin reordenar: mover la fila quitaría el cursor
         }
         function guardarFila(tr, sinReordenar){
             if(!tr || !tr.dataset.id) return;
@@ -3832,6 +3833,7 @@
             const tbody = document.querySelector(`#table-${area} tbody`);
             const tr = document.createElement('tr');
             tr.dataset.id = id || crypto.randomUUID();
+            if(id) tr.dataset.servidor = '1';   // vino de la base (ver tareasRefrescar)
             tr.dataset.fechaOrigen = fechaOrigen || new Date().toISOString();
             tr.dataset.orden = orden != null ? orden : Date.now();
             // Conde 2026-10-07 (Proyectos): una tarea nueva creada mientras se filtra un proyecto nace en él.
@@ -4002,6 +4004,53 @@
             if(desc.trim() !== '') tacticalEliminarTareaRemoto(tr.dataset.id);
             tr.remove();
         }
+
+        // Conde 2026-11-30: "sigo sin ver en Tareas cosas que se programaron desde el perfil de Diseño" -- el Plan de Tareas
+        // se cargaba UNA sola vez al entrar al ERP (el Kanban sí se refresca solo): lo que otra persona agregaba después no
+        // aparecía hasta recargar la página. Ahora, con Tareas a la vista, cada 60 s (y al volver a la pestaña) se pide solo la
+        // lista de ids abiertos (unos pocos KB) y se traen completas únicamente las tareas nuevas. También se quitan las que
+        // otra persona cerró o borró, salvo la fila que se está editando.
+        var tareasRefrescando = false, tareasCargadas = false;   // tareasCargadas: la carga inicial (tacticalOnLogin) ya terminó
+        function tareasVistaActiva(){ const v = document.getElementById('view-tareas'); return !!(v && v.classList.contains('active-view')); }
+        async function tareasRefrescar(forzar){
+            if(tareasRefrescando || !tareasCargadas || typeof tacticalSupabase === 'undefined') return;
+            if(!forzar && (document.hidden || !tareasVistaActiva())) return;
+            const escribiendo = () => { const ae = document.activeElement; return !!(ae && ae.closest && ae.closest('#view-tareas') && ['INPUT', 'TEXTAREA', 'SELECT'].includes(ae.tagName)); };
+            if(escribiendo()) return;   // reordenar la tabla con alguien escribiendo le quitaría el cursor; se intenta en el próximo ciclo
+            tareasRefrescando = true;
+            try{
+                const { data: abiertas, error } = await tacticalSupabase.from('tareas').select('id').eq('cerrada', false);
+                if(error || !abiertas) return;
+                const idsServidor = new Set(abiertas.map(r => r.id));
+                const filas = [...document.querySelectorAll('#view-tareas tbody tr[data-id]')];
+                const idsPantalla = new Set(filas.map(tr => tr.dataset.id));
+                const faltan = [...idsServidor].filter(id => !idsPantalla.has(id));
+                let cambio = false;
+                if(escribiendo()) return;
+                if(faltan.length){
+                    const { data: nuevas, error: e2 } = await tacticalSupabase.from('tareas').select('*').in('id', faltan);
+                    if(!e2 && nuevas){
+                        nuevas.filter(r => !r.cerrada && !document.querySelector(`#view-tareas tr[data-id="${r.id}"]`)).forEach(r => {
+                            const t = tacticalTareaActivaDeDb(r);
+                            if(!document.querySelector(`#table-${t.area} tbody`)) return;
+                            addTask(t.area, t.desc, t.espec, t.emp, t.status, t.id, t.fechaOrigen, t.orden, t.aclaracion, t.fechaLimite, t.proyectoId);
+                            cambio = true;
+                        });
+                    }
+                }
+                // Quitar las que ya no están abiertas en la base (cerradas o borradas por otra persona). Solo filas que vinieron de
+                // la base y con texto; nunca la fila donde alguien está escribiendo ni una con guardado pendiente.
+                filas.forEach(tr => {
+                    if(idsServidor.has(tr.dataset.id)) return;
+                    if(tr.dataset.servidor !== '1' || tr._tGuardar || tr.contains(document.activeElement)) return;
+                    tr.remove(); cambio = true;
+                });
+                if(cambio && typeof proyectosRender === 'function') proyectosRender();
+            } catch(e){ console.warn('No se pudo refrescar el Plan de Tareas:', e); }
+            finally { tareasRefrescando = false; }
+        }
+        setInterval(() => tareasRefrescar(false), 60000);
+        document.addEventListener('visibilitychange', () => { if(!document.hidden) tareasRefrescar(false); });
 
         // Varias personas por tarea: la lista asignada vive en data-emp (JSON) del contenedor de
         // chips; el <select> hermano solo ofrece agregar a quien todavía no esté asignado.
@@ -4612,6 +4661,7 @@
             }
           });
           tareas.activas.forEach(t => addTask(t.area, t.desc, t.espec, t.emp, t.status, t.id, t.fechaOrigen, t.orden, t.aclaracion, t.fechaLimite, t.proyectoId));
+          tareasCargadas = true;
           proyectosRender();
           db_proveedores = await tacticalProveedoresCargar();
           db_docventa = await tacticalDocVentaCargar();
