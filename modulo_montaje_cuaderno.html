@@ -163,6 +163,7 @@
           <div><label>Base: ancho (cm)</label><input type="number" id="fCalBaseW" step="0.1" min="1" oninput="leerForm(true)"></div>
           <div><label>Base: alto (cm)</label><input type="number" id="fCalBaseH" step="0.1" min="1" oninput="leerForm(true)"></div>
           <div><label>Anillado en la base</label><select id="fCalBaseAnillo" onchange="leerForm(false)"><option value="si">Sí (mismos aros de las hojas, centrados)</option><option value="no">No lleva</option></select></div>
+          <div><label>La base se imprime</label><select id="fCalBaseCaras" onchange="leerForm(true)"><option value="una">Una sola cara</option><option value="dos">Frente y atrás (diseño distinto en cada cara)</option></select></div>
         </div>
         <div class="row2"><span style="font-size:12px;font-weight:700;color:#475569;">Medida rápida de la base:</span>
           <button class="btn gris mini" onclick="calBaseRapida('igual')">= a la hoja</button>
@@ -383,7 +384,9 @@ function construirSlots(){
       addC('h'+i+'f', 'HOJA '+i+' FRENTE', doble ? 'Frente (tiro)' : 'Frente', 'frente', 'h'+i, 'HOJA '+i, gs, i===1);
       if(doble) addC('h'+i+'a', 'HOJA '+i+' ATRÁS', 'Atrás (retiro)', 'respaldo', 'h'+i, 'HOJA '+i, gs, false);
     }
-    addC('base', 'BASE', 'Última página', 'frente', 'base', 'BASE', 'Última página del calendario', true, { w:B.w, h:B.h, esBase:true });
+    const baseDos = S.calBaseCaras === 'dos';      // a veces la base de una cara es distinta a la de la otra
+    addC('base', baseDos ? 'BASE FRENTE' : 'BASE', baseDos ? 'Última página · frente' : 'Última página', 'frente', 'base', 'BASE', 'Última página del calendario', true, { w:B.w, h:B.h, esBase:true });
+    if(baseDos) addC('basea', 'BASE ATRÁS', 'Última página · atrás', 'respaldo', 'base', 'BASE', 'Última página del calendario', false, { w:B.w, h:B.h, esBase:true });
     S.slots = lista; return;
   }
   const add = (key, titulo, sub, cara, tipo, cotas, regla) => {
@@ -427,7 +430,7 @@ function textoPlastCar(){
 function materialDeSlot(sl){
   if(sl.materialEditado) return sl.material || '';
   if(S.modo==='general') return sl.material || '';
-  if(S.modo==='calendario') return sl.esBase ? String(S.calDetalle||'').replace(/\s*\n+\s*/g,' · ') : '';
+  if(S.modo==='calendario') return (sl.esBase && sl.key==='base') ? String(S.calDetalle||'').replace(/\s*\n+\s*/g,' · ') : '';
   const M = S.mat || {};
   const tapa = { dura:'Tapa dura', semidura:'Tapa semidura', blanda:'Tapa blanda' }[S.tapaTipo] || '';
   const anillo = S.anilPos!=='ninguno' ? (esAnillo() ? 'Anillado '+S.anilColor : ENC_NOM[S.enc]) : '';
@@ -596,7 +599,7 @@ function leerForm(reconstruir){
     const e = id => document.getElementById(id);
     S.calHojas = Math.max(1, Math.min(36, parseInt(e('fCalHojas').value,10) || 1));
     S.calCaras = e('fCalCaras').value; S.calBaseW = e('fCalBaseW').value; S.calBaseH = e('fCalBaseH').value;
-    S.calBaseAnillo = e('fCalBaseAnillo').value; S.calDetalle = e('fCalDetalle').value;
+    S.calBaseAnillo = e('fCalBaseAnillo').value; S.calDetalle = e('fCalDetalle').value; S.calBaseCaras = e('fCalBaseCaras') ? e('fCalBaseCaras').value : 'una';
     // el taco del anillo (hojas que van dentro del anillo) sigue la cantidad de hojas del calendario
     if(S.modo==='calendario' && S.calHojasPrev !== S.calHojas){ S.calHojasPrev = S.calHojas; S.hojasTaco = S.calHojas; e('aHojasTaco').value = S.calHojas; }
   }
@@ -628,7 +631,7 @@ function volcarForm(){
     const e = id => document.getElementById(id);
     e('fCalHojas').value = S.calHojas || 12; e('fCalCaras').value = S.calCaras || 'doble';
     e('fCalBaseW').value = S.calBaseW === undefined ? '' : S.calBaseW; e('fCalBaseH').value = S.calBaseH === undefined ? '' : S.calBaseH;
-    e('fCalBaseAnillo').value = S.calBaseAnillo || 'si'; e('fCalDetalle').value = S.calDetalle || '';
+    e('fCalBaseAnillo').value = S.calBaseAnillo || 'si'; e('fCalDetalle').value = S.calDetalle || ''; if(e('fCalBaseCaras')) e('fCalBaseCaras').value = S.calBaseCaras || 'una';
   }
 }
 
@@ -1655,7 +1658,7 @@ function dibujarMontaje(){
     const ra = calcularAnillado(), B = calBase(), doble = S.calCaras!=='simple';
     cx.font = '27px Arial, sans-serif';
     const det = S.calDetalle ? envolverTexto(cx, 'Detalles: '+String(S.calDetalle).replace(/\s*\n+\s*/g,' · '), 410, 2).map(x=>recorta(x, 410)) : [];
-    izq = ['OT: '+(S.ot||'-'), 'Fecha: '+fechaHoyLarga(), 'Hojas: '+S.calHojas+(doble?' (frente y atrás)':' (solo frente)'), 'Base: '+fmtCm(B.h)+' x '+fmtCm(B.w)+' cm'];
+    izq = ['OT: '+(S.ot||'-'), 'Fecha: '+fechaHoyLarga(), 'Hojas: '+S.calHojas+(doble?' (frente y atrás)':' (solo frente)'), 'Base: '+fmtCm(B.h)+' x '+fmtCm(B.w)+' cm'+(S.calBaseCaras==='dos' ? ' (frente y atrás)' : '')];
     der = ['Anillado superior · '+S.anilColor, ra.elegido ? 'Calibre del anillo: '+ra.elegido+' mm' : ''].concat(det);
   } else {
     const ra = calcularAnillado();
