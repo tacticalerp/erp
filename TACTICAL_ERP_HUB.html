@@ -3526,6 +3526,57 @@
             if(n <= 10) return {txt:`Faltan ${n} d`, bg:'#fefcbf', fg:'#975a16'};
             return {txt:`Faltan ${n} d`, bg:'#c6f6d5', fg:'#276749'};
         }
+        /* Conde 2026-12-02: "cuando le dé clic al botón Enviar a montaje, en la lista de tareas aparezca 'ya en montaje' o alguna
+           indicación para saber si ya se programó para montaje de impresión". Las tareas de rompecabezas ("Diseño rompecabezas — X —
+           ...", "Impresión rompecabezas — X — ...", "Diseño aprobado: X — ...") no guardan a qué ficha pertenecen, así que se enlazan
+           con la cola del plotter (plotter_cola) por: nombre del cliente + fichas y medida que trae el texto de la tarea + que se haya
+           enviado DESPUÉS de crear la tarea (así un pedido viejo del mismo cliente y mismo tamaño no se confunde). Solo muestra una
+           etiqueta; no cambia ni cierra la tarea. */
+        function taskNormTxt(s){ return String(s == null ? '' : s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim(); }
+        function taskEstadoMontaje(tr){
+            if(typeof db_plotter_cola === 'undefined' || !db_plotter_cola.length) return null;
+            const desc = tr.querySelector('.task-desc') ? tr.querySelector('.task-desc').value : '';
+            const m = /^(?:dise[nñ]o|impresi[oó]n) rompecabezas\s*[—–-]\s*(.+?)\s*[—–-]\s/i.exec(desc) || /^dise[nñ]o aprobado:\s*(.+?)\s*[—–-]\s/i.exec(desc);
+            if(!m) return null;
+            const nombre = taskNormTxt(m[1]);
+            if(!nombre) return null;
+            const mismoCliente = c => {
+                c = taskNormTxt(c); if(!c) return false;
+                if(c.includes(nombre) || nombre.includes(c)) return true;
+                const a = nombre.split(' '), b = c.split(' ');
+                return a.length >= 2 && b.length >= 2 && a[0] === b[0] && a[1] === b[1];
+            };
+            const d = taskNormTxt(desc).replace(/\s/g, '');
+            const desde = new Date(tr.dataset.fechaOrigen || 0).getTime() - 5 * 60000;
+            const filas = db_plotter_cola.filter(r => {
+                if(!mismoCliente(r.cliente)) return false;
+                if(r.created_at && new Date(r.created_at).getTime() < desde) return false;
+                const med = taskNormTxt(r.medida).replace(/\s/g, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), fi = String(parseInt(r.fichas, 10) || '');
+                if(!med || !fi) return false;
+                // (^|\D) evita que "100 fichas" coincida con "1100 fichas" o "32x32" con "132x32"
+                return new RegExp('(^|\\D)' + med + '(\\D|$)').test(d) && (new RegExp('(^|\\D)' + fi + 'fichas').test(d) || d.includes('(' + fi + 'f)'));
+            });
+            if(!filas.length) return null;
+            const montaje = (filas.find(r => r.montaje) || {}).montaje || '';
+            if(filas.every(r => r.estado === 'impreso')) return { est: 'impreso', montaje };
+            if(filas.every(r => r.estado !== 'pendiente')) return { est: 'en_montaje', montaje };
+            return { est: 'pendiente', montaje };
+        }
+        function taskPintarMontaje(tr){
+            const tag = tr.querySelector('.task-montaje-tag'); if(!tag) return;
+            const e = taskEstadoMontaje(tr);
+            if(!e){ tag.style.display = 'none'; tag.textContent = ''; tag.title = ''; return; }
+            const v = {
+                pendiente:  ['En cola de montaje', '#4a5568', '#e2e8f0', 'Ya se envió a montaje: está en la cola del plotter esperando que armen el montaje'],
+                en_montaje: ['En montaje',         '#2b6cb0', '#bee3f8', 'Ya está en un montaje del plotter' + (e.montaje ? ' (' + e.montaje + ')' : '') + '; falta imprimir'],
+                impreso:    ['Impresa',            '#276749', '#c6f6d5', 'Ya salió impresa del plotter' + (e.montaje ? ' (' + e.montaje + ')' : '')],
+            }[e.est];
+            tag.style.display = '';
+            tag.textContent = '🧩 ' + v[0];
+            tag.style.color = v[1]; tag.style.background = v[2];
+            tag.title = v[3];
+        }
+        function tareasPintarMontajes(){ document.querySelectorAll('#view-tareas tbody tr').forEach(taskPintarMontaje); }
         function taskPintarProyecto(tr){
             const p = db_proyectos.find(x => x.id === tr.dataset.proyecto);
             if(!p) tr.dataset.proyecto = ''; // proyecto borrado o aún no cargado: la tarea queda sin proyecto
@@ -3870,6 +3921,7 @@
                     ${delayBadge}
                     <button type="button" class="task-toggle" onclick="taskToggleExpandir(this)" title="Ver más detalles">▶</button>
                     <span class="task-proy-tag" style="display:none;"></span>
+                    <span class="task-montaje-tag" style="display:none; flex-shrink:0; font-size:10.5px; font-weight:700; padding:1px 7px; border-radius:999px; white-space:nowrap; margin-right:4px;"></span>
                     <div class="task-desc-full" onclick="taskEditarTexto(this,'desc')" title="Toca para editar"></div>
                     <input type="text" style="width:95%; font-weight:bold;" placeholder="Escriba la tarea..." value="${tacticalEscAttr(desc)}" class="task-desc" oninput="taskGuardarPronto(this.closest('tr'))" onchange="guardarFila(this.closest('tr'))" onblur="taskTerminarEdicion(this)">
                 </td>
@@ -3912,6 +3964,7 @@
             taskRenderChips(tr.querySelector('.task-emp-list'), area);
             taskActualizarEntregaTexto(tr);
             taskPintarProyecto(tr);
+            taskPintarMontaje(tr);
             taskReordenarTabla(area);
             // Conde 2026-11-30: "Diseño no puede colocar tareas nuevas, las que coloca no quedan" -- en celular la fila nueva nacía
             // cerrada: el primer toque solo la abría y lo que se escribía no llegaba al campo. Ahora la fila nueva (botón "+ Añadir")
@@ -4011,7 +4064,7 @@
         // aparecía hasta recargar la página. Ahora, con Tareas a la vista, cada 60 s (y al volver a la pestaña) se pide solo la
         // lista de ids abiertos (unos pocos KB) y se traen completas únicamente las tareas nuevas. También se quitan las que
         // otra persona cerró o borró, salvo la fila que se está editando.
-        var tareasRefrescando = false, tareasCargadas = false;   // tareasCargadas: la carga inicial (tacticalOnLogin) ya terminó
+        var tareasRefrescando = false, tareasCargadas = false, tareasColaLeida = 0;   // tareasCargadas: la carga inicial (tacticalOnLogin) ya terminó
         function tareasVistaActiva(){ const v = document.getElementById('view-tareas'); return !!(v && v.classList.contains('active-view')); }
         async function tareasRefrescar(forzar){
             if(tareasRefrescando || !tareasCargadas || typeof tacticalSupabase === 'undefined') return;
@@ -4047,6 +4100,13 @@
                     tr.remove(); cambio = true;
                 });
                 if(cambio && typeof proyectosRender === 'function') proyectosRender();
+                // La cola del plotter cambia desde Montajes (otra página): se relee al entrar a Tareas o cada 5 min, para que la
+                // etiqueta "En cola de montaje / En montaje / Impresa" de las tareas de rompecabezas quede al día.
+                if(forzar || Date.now() - tareasColaLeida > 5 * 60000){
+                    tareasColaLeida = Date.now();
+                    try { db_plotter_cola = await plotterColaCargar(); } catch(e){}
+                    tareasPintarMontajes();
+                } else if(cambio) tareasPintarMontajes();
             } catch(e){ console.warn('No se pudo refrescar el Plan de Tareas:', e); }
             finally { tareasRefrescando = false; }
         }
@@ -5490,7 +5550,7 @@
           const nuevas = faltan.map(i=>({ ficha_id:f.id, ot:f.ot||null, cliente:f.nombreCli||'', forma:i.forma, fichas:i.fichas, medida:i.medida, cantidad:i.cantidad, thumb_url:i.thumb_url, estado:'pendiente' }));
           const { error } = await tacticalSupabase.from('plotter_cola').insert(nuevas);
           if(error){ tacticalAviso('No se pudo agregar: '+(error.message||error)); return; }
-          db_plotter_cola = await plotterColaCargar(); renderKanban();
+          db_plotter_cola = await plotterColaCargar(); renderKanban(); tareasPintarMontajes();
         }
         async function enviarAMontaje(id){
           const f = db_kanban.find(x=>x.id===id); if(!f) return;
@@ -5502,19 +5562,19 @@
           const filas = items.map(i=>({ ficha_id:f.id, ot:f.ot||null, cliente:f.nombreCli||'', forma:i.forma, fichas:i.fichas, medida:i.medida, cantidad:i.cantidad, thumb_url:i.thumb_url, estado:'pendiente' }));
           const { error } = await tacticalSupabase.from('plotter_cola').insert(filas);
           if(error){ tacticalAviso('No se pudo enviar a montaje: '+(error.message||error)+'\n\n¿Ya corriste supabase/migracion_plotter_montajes.sql?'); return; }
-          db_plotter_cola = await plotterColaCargar(); renderKanban();
+          db_plotter_cola = await plotterColaCargar(); renderKanban(); tareasPintarMontajes();
         }
         async function quitarDeColaMontaje(id){
           if(!confirm('¿Quitar este rompecabezas de la cola de montaje? (Solo si todavía no está en un montaje.)')) return;
           const { error } = await tacticalSupabase.from('plotter_cola').delete().eq('ficha_id', id).eq('estado','pendiente');
           if(error){ tacticalAviso('No se pudo quitar: '+(error.message||error)); return; }
-          db_plotter_cola = await plotterColaCargar(); renderKanban();
+          db_plotter_cola = await plotterColaCargar(); renderKanban(); tareasPintarMontajes();
         }
         async function marcarYaImpresa(id){
           if(!confirm('¿Este rompecabezas ya salió impreso del plotter?')) return;
           const { error } = await tacticalSupabase.from('plotter_cola').update({ estado:'impreso' }).eq('ficha_id', id).eq('estado','en_montaje');
           if(error){ tacticalAviso('No se pudo marcar: '+(error.message||error)); return; }
-          db_plotter_cola = await plotterColaCargar(); renderKanban();
+          db_plotter_cola = await plotterColaCargar(); renderKanban(); tareasPintarMontajes();
         }
 
         function verOrdenProduccionFicha(id){
