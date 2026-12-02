@@ -36,6 +36,10 @@ const tacticalEstacion = (function(){
   E.plotterSiguiente = ()=>llamar('/plotter/siguiente');
   E.plotterGuardar = (nombre, ext, blob)=>llamar('/plotter/guardar?nombre='+encodeURIComponent(nombre)+'&ext='+encodeURIComponent(ext||'jpg'), { method:'POST', body: blob, headers:{ 'Content-Type':'application/octet-stream' } }, 600000);
   E.abrir = (ruta, relativa)=>postJson('/abrir', { ruta, relativa: !!relativa });
+  // Conde 2026-12-02: copia de un PDF pesado con las imágenes a `ppp` (300 por defecto) para la prueba de impresión; el original no se toca.
+  // Devuelve { ok, optimizado, ruta (la que debe leerse), bytes_antes, bytes_despues, cache, motivo }. Puede tardar minutos con PDF de cientos de MB.
+  E.optimizar = (ruta, ppp, umbralMb)=>llamar('/optimizar?ruta='+encodeURIComponent(ruta||'')+'&ppp='+encodeURIComponent(ppp||300)+(umbralMb!=null ? '&umbralMb='+encodeURIComponent(umbralMb) : ''), { method:'POST' }, 1800000);
+  E.puedeOptimizar = ()=>!!(E.conectada && E.info && E.info.optimizador);
   E.config = ()=>llamar('/config');
   E.cambiarConfig = (raiz, plotter)=>postJson('/config', { raiz, plotter });
 

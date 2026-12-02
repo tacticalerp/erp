@@ -97,7 +97,10 @@
   .pieza-fila{display:grid;grid-template-columns:2fr 1fr 1fr 1fr auto auto;gap:6px;align-items:end;margin-bottom:6px;}
   @media(max-width:700px){.pieza-fila{grid-template-columns:1fr 1fr;}}
   #lienzoWrap{background:#fff;border:1px solid var(--border);border-radius:6px;overflow:auto;}
-  #lienzo{display:block;width:100%;height:auto;}
+  #lienzo{display:block;width:100%;height:auto;cursor:zoom-in;}
+  /* Conde 2026-12-02: vista ancha = se oculta el formulario y la vista previa ocupa todo el ancho (letra más grande) */
+  main.layout.vista-ancha{grid-template-columns:minmax(0,1fr);}
+  main.layout.vista-ancha .col-izq{display:none;}
   #guardados .fila{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid #c5cdd8;font-size:13px;}
   #guardados a{color:var(--azul);font-weight:700;}
   .row2{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center;}
@@ -291,7 +294,16 @@
       <div id="estacionMsg" class="hint" style="margin-top:8px;"></div>
     </div>
   </details>
-  <div id="lienzoWrap"><canvas id="lienzo"></canvas></div>
+  <!-- Conde 2026-12-02: "que el tamaño de visualización del montaje sea más grande, a veces la letra es muy pequeña y no se alcanza a leer" -->
+  <div class="row2" style="margin:0 0 6px; align-items:center;">
+    <span style="font-size:12px; font-weight:700; color:#475569;">Tamaño de la vista:</span>
+    <button class="btn gris" onclick="vistaZoom(-1)" title="Achicar la vista">−</button>
+    <span id="vistaPct" style="min-width:48px; text-align:center; font-weight:700;"></span>
+    <button class="btn gris" onclick="vistaZoom(1)" title="Agrandar la vista">+</button>
+    <button class="btn gris" onclick="vistaZoom(0)" title="Volver al tamaño que cabe en el panel">Ajustar</button>
+    <button class="btn gris" id="btnVistaAncha" onclick="vistaAncha()" title="Oculta el formulario para que la vista ocupe todo el ancho de la pantalla">Vista ancha</button>
+  </div>
+  <div id="lienzoWrap"><canvas id="lienzo" ondblclick="abrirLupaMontaje()" title="Doble clic para verla en pantalla completa"></canvas></div>
 </div>
 </aside>
 
@@ -332,7 +344,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
 <script src="tactical-supabase.js?v=20261128a"></script>
 <script src="tactical-bot.js?v=20260904a"></script>
-<script src="tactical-estacion.js?v=20261017b"></script>
+<script src="tactical-estacion.js?v=20261202a"></script>
 <script src="jpeg_cmyk.js?v=20261019a"></script>
 <script src="precios_tactical.js?v=20261130b"></script>
 <script src="tactical-ui.js?v=20261109d"></script>
@@ -1554,12 +1566,17 @@ function envolverTexto(cx, texto, maxW, maxLineas){
   if(lineas.length > maxLineas){ const resto = lineas.slice(maxLineas-1).join(' '); lineas.length = maxLineas-1; lineas.push(resto); }
   return lineas;
 }
-function dibujarMontaje(){
+/* Conde 2026-12-02: el PDF que se envía al cliente debe ser VECTORIAL (texto pequeño del cliente legible a cualquier zoom). Con {capa:true} se dibuja
+   todo lo que NO es el contenido de las piezas (títulos, marcos, anillos, cotas, pie) sobre fondo transparente y se anota dónde va cada pieza en
+   PIEZAS_CAPA; pdfBlobVectorial() pone debajo los archivos originales. Sin opciones, el dibujo es el de siempre (vista previa, JPG, PDF de imagen). */
+let PIEZAS_CAPA = null;
+function dibujarMontaje(opts){
+  const capa = !!(opts && opts.capa === true);
   const L = disenarLayout();
   const cv = document.getElementById('lienzo');
   cv.width = LW; cv.height = L.alto;
   const cx = cv.getContext('2d');
-  cx.fillStyle = '#fff'; cx.fillRect(0,0,LW,L.alto);
+  if(!capa){ cx.fillStyle = '#fff'; cx.fillRect(0,0,LW,L.alto); }
 
   // --- encabezado: franja roja + aviso + logo ---
   cx.fillStyle = '#6b1f24'; cx.fillRect(0,0,1300,84);
@@ -1608,7 +1625,7 @@ function dibujarMontaje(){
       else if(S.anilPos==='superior'){ oy = 0; }
       const px = x+ox, py = y+oy;
       const it = S.pool.find(q=>q.id===sl.poolId);
-      if(it){ dibujarImagenEnCaja(cx, it.img, px, py, pwP, phP, sl.fit); }
+      if(it){ if(capa && PIEZAS_CAPA) PIEZAS_CAPA.push({ it, x:px, y:py, w:pwP, h:phP, fit:sl.fit }); else dibujarImagenEnCaja(cx, it.img, px, py, pwP, phP, sl.fit); }
       else if(sl.blanco){ cx.fillStyle='#fff'; cx.fillRect(px,py,pwP,phP);   // hoja en blanco: sin relleno gris (no se imprime gris), solo el borde y el texto al centro
         cx.fillStyle='#8b95a3'; cx.font='bold 34px Arial, sans-serif'; cx.textAlign='center'; cx.textBaseline='middle'; cx.fillText('HOJA EN BLANCO', px+pwP/2, py+phP/2); cx.textBaseline='alphabetic'; }
       else { cx.fillStyle='#eef1f4'; cx.fillRect(px,py,pwP,phP); cx.fillStyle='#94a3b8'; cx.font='30px Arial'; cx.textAlign='center'; cx.fillText('Falta el archivo', px+pwP/2, py+phP/2); }
@@ -1713,7 +1730,7 @@ async function estacionGuardarMontaje(){
   const d = await estacionAsegurarCarpeta(); if(!d) return;
   dibujarMontaje();
   const nombre = nombreArchivo();
-  const pdf = await pdfBlob(), jpg = await canvasABlob('image/jpeg', 0.93);
+  const pdf = await pdfBlobCliente(), jpg = await canvasABlob('image/jpeg', 0.93);
   const r1 = await E.guardar(d.relativa+'/montaje/'+nombre+'.pdf', pdf), r2 = await E.guardar(d.relativa+'/montaje/'+nombre+'.jpg', jpg);
   msg.innerHTML = (r1.ok && r2.ok) ? 'Guardado en <b>'+esc(d.ruta)+'\\montaje</b> (PDF y JPG).' : 'No se pudo guardar: '+esc((r1.error||r2.error||''));
 }
@@ -1736,7 +1753,7 @@ async function ingerirDesdeEstacion(i){
       prog.textContent = 'Abriendo '+a.nombre+' desde el disco (por partes)…';
       // el PDF se lee por partes directamente del disco: no se carga entero en la memoria del navegador
       const pdf = await pdfjsLib.getDocument({ url:E.urlArchivo(a.ruta), rangeChunkSize:2*1024*1024, disableAutoFetch:true, disableStream:true }).promise;
-      const n = await leerPaginasPdf(pdf, a.nombre, null, prog, { tipo:'pdf', url:E.urlArchivo(a.ruta) });
+      const n = await leerPaginasPdf(pdf, a.nombre, null, prog, { tipo:'pdf', url:E.urlArchivo(a.ruta), ruta:a.ruta });   // ruta: la estación puede optimizarlo para la prueba de impresión
       prog.textContent = `Listo: ${n} página(s) de ${a.nombre}. (En archivos leídos desde la estación todavía no se revisa RGB/CMYK.)`;
       renderPool(); renderSlots(); dibujarMontaje();
     } else {
@@ -1795,11 +1812,49 @@ function seleccionarComercialInicial(){
 function guardarContactos(){ try{ localStorage.setItem('tactical_montaje_wa', JSON.stringify({ waCom:S.waCom, nomCom:S.nomCom })); }catch(e){} }
 function cargarContactos(){ try{ const o = JSON.parse(localStorage.getItem('tactical_montaje_wa')||'{}'); S.waCom = o.waCom||''; S.nomCom = o.nomCom||''; }catch(e){} }
 
-function nombreArchivo(){ return ('montaje_'+(S.ot||'sinOT')+'_'+(S.cliente||'cliente')+'_'+fechaHoyIso()).replace(/[^\w\-]+/g,'_'); }
+/* Conde 2026-12-02: TODOS los archivos del montaje siguen el mismo patrón, fáciles de encontrar: «CLIENTE DIC 02 <tipo> OT-2609-95»
+   (cliente primero, fecha de 3 letras sin año -la OT ya lleva año y mes-, tipo, OT; espacios en vez de guiones bajos):
+     PDF / JPG del montaje      CLIENTE DIC 02 montaje OT-2609-95.pdf   (.jpg)
+     Prueba de impresión        CLIENTE DIC 02 prueba OT-2609-95.pdf    (JPG: «… (hoja 2).jpg»)
+     Proyecto                   CLIENTE DIC 02 PROYECTO OT-2609-95.montaje.json   (PROYECTO en mayúscula: se distingue de los PDF/JPG)
+   El cliente se recorta a 25 caracteres (en palabra completa) para no pasar el límite de ruta de Windows. Los proyectos y PDF guardados con el
+   nombre anterior se siguen abriendo igual. */
+const MESES_3 = ['ENE','FEB','MAR','ABR','MAY','JUN','JUL','AGO','SEP','OCT','NOV','DIC'];
+function nombreBase(tipo){
+  const limpiar = t => String(t||'').replace(/[\\/:*?"<>|\r\n\t]+/g,' ').replace(/\s+/g,' ').replace(/^[ .]+|[ .]+$/g,'');
+  const hoy = new Date();
+  let cliente = limpiar(S.cliente);
+  if(cliente.length > 25){ const corte = cliente.lastIndexOf(' ', 25); cliente = cliente.slice(0, corte >= 12 ? corte : 25); }   // corta en palabra completa si se puede
+  cliente = cliente.replace(/[ .&,-]+$/g,'') || 'SIN CLIENTE';
+  const ot = limpiar(S.ot) || 'SIN OT';
+  return cliente + ' ' + MESES_3[hoy.getMonth()] + ' ' + String(hoy.getDate()).padStart(2,'0') + ' ' + tipo + ' ' + ot;
+}
+function nombreArchivo(tipo){ return nombreBase(tipo || 'montaje'); }   // sin extensión: quien llama agrega .pdf / .jpg
+function nombreProyecto(){ return nombreBase('PROYECTO') + '.montaje.json'; }
 function faltantes(){ return S.slots.filter(s=>!s.poolId && !s.blanco).map(s=>s.titulo); }
 function confirmarFaltantes(){
   const f = faltantes();
   return !f.length || confirm('Estos cuadros no tienen archivo:\n\n- '+f.join('\n- ')+'\n\n¿Generar el montaje así de todas formas?');
+}
+/* ======================= TAMAÑO DE LA VISTA PREVIA (zoom en el panel + vista ancha) ======================= */
+// El lienzo mide 2400 px y se encoge al ancho del panel (letra muy chica). Zoom = % del ancho del panel; el panel se desplaza si no cabe.
+// Se recuerda la preferencia en este navegador. La lupa de pantalla completa (abajo) sigue disponible: botón o doble clic en la vista.
+const VISTA_PASOS = [1, 1.25, 1.5, 2, 2.5, 3];
+const VISTA = { i:0, ancha:false };
+function vistaAplicar(){
+  const cv = document.getElementById('lienzo'); if(!cv) return;
+  const z = VISTA_PASOS[VISTA.i];
+  cv.style.width = (z*100)+'%';
+  const p = document.getElementById('vistaPct'); if(p) p.textContent = Math.round(z*100)+'%';
+  const m = document.querySelector('main.layout'); if(m) m.classList.toggle('vista-ancha', VISTA.ancha);
+  const b = document.getElementById('btnVistaAncha'); if(b) b.textContent = VISTA.ancha ? 'Mostrar formulario' : 'Vista ancha';
+  try{ localStorage.setItem('tactical_montaje_vista', JSON.stringify({ i:VISTA.i, ancha:VISTA.ancha })); }catch(e){}
+}
+function vistaZoom(d){ VISTA.i = d===0 ? 0 : Math.max(0, Math.min(VISTA_PASOS.length-1, VISTA.i + d)); vistaAplicar(); }
+function vistaAncha(){ VISTA.ancha = !VISTA.ancha; vistaAplicar(); }
+function vistaCargarPreferencia(){
+  try{ const o = JSON.parse(localStorage.getItem('tactical_montaje_vista')||'{}'); if(Number.isInteger(o.i) && o.i>=0 && o.i<VISTA_PASOS.length) VISTA.i = o.i; VISTA.ancha = !!o.ancha; }catch(e){}
+  vistaAplicar();
 }
 /* ======================= LUPA: vista ampliada del montaje ======================= */
 const LUPAM = { z:1, aj:1 };
@@ -1844,6 +1899,98 @@ async function pdfBlob(){
   if(WA_RECT) doc.link(WA_RECT.x*k, WA_RECT.y*k, WA_RECT.w*k, WA_RECT.h*k, { url: WA_RECT.url });
   return doc.output('blob');
 }
+/* PDF del montaje para ENVIAR al cliente (Conde 2026-12-02: "envío el que se genera al dar descargar PDF" y el texto pequeño de los archivos del cliente no se leía).
+   Antes era UNA imagen JPG de 2400 px: los vectores se volvían píxeles. Ahora es el mismo montaje pero con los ARCHIVOS ORIGINALES del cliente como VECTOR
+   (PDF/.ai) o foto a resolución original, y lo que dibuja la herramienta (títulos, marcos, anillos, cotas, pie) como capa encima. Mismo tamaño de página y
+   misma distribución que el JPG. Si algo falla, se descarga el PDF de imagen de siempre. La copia en la nube (guardarNube) sigue usando el PDF de imagen (pesa menos). */
+/* TOPE DE PESO (Conde 2026-12-02: "no debe pesar más de 10 megas; es una previsualización de la impresión"): se prueban niveles, del mejor al más liviano, y se
+   entrega el primero que cabe. Nivel 1: vector + fotos reducidas a lo que necesita su tamaño impreso (200 ppp). Nivel 2: además las páginas de PDF MÁS PESADAS pasan a
+   imagen (150 ppp), solo las necesarias, las livianas (texto) siguen en vector. Nivel 3: más agresivo (fotos 100 ppp, páginas pesadas 110 ppp). Si ni así cabe, se entrega
+   el más liviano y se avisa. */
+const LIMITE_PDF_MB = 10;
+const NIVELES_PDF = [
+  { ppiFoto:200, rasterPpi:0,   objetivo:1,   texto:'fotos a 200 ppp' },
+  { ppiFoto:150, rasterPpi:150, objetivo:0.9, texto:'fotos a 150 ppp y páginas pesadas a imagen de 150 ppp' },
+  { ppiFoto:100, rasterPpi:110, objetivo:0.6, texto:'fotos a 100 ppp y páginas pesadas a imagen de 110 ppp' }
+];
+async function armarPdfConPiezas(piezas, png, cv, nivel, tamVector, msg, intento, total){
+  const PL = window.PDFLib;
+  const k = 0.36, Wp = cv.width*k, Hp = cv.height*k;     // px -> pt (igual que el PDF de imagen)
+  const out = await PL.PDFDocument.create();
+  const pg = out.addPage([Wp, Hp]);
+  pg.drawRectangle({ x:0, y:0, width:Wp, height:Hp, color:PL.rgb(1,1,1) });
+  const opc = { ppiFoto: nivel.ppiFoto, rasterPpi: nivel.rasterPpi, rasterPaginas: null };
+  const fab = fabricaPiezasOriginales(out, opc);
+  const caja = p => ({ x:p.x*k, y:Hp - (p.y + p.h)*k, w:p.w*k, h:p.h*k });
+  if(nivel.rasterPpi && tamVector){
+    // Elegir cuáles páginas de PDF pasan a imagen: las más pesadas, hasta que el peso estimado quepa en el objetivo
+    if(msg) msg.textContent = 'El PDF pasa de ' + LIMITE_PDF_MB + ' MB: buscando las páginas más pesadas… (intento ' + intento + ' de ' + total + ')';
+    const unicas = new Map();
+    for(const p of piezas){
+      const f = p.it.fuente; if(!f || f.tipo !== 'pdf') continue;
+      const clave = 'pdf:' + (f.url || p.it.archivo) + '#' + f.pagina;
+      if(!unicas.has(clave)) unicas.set(clave, { clave, p, peso: await fab.pesoPagina(p.it) });
+    }
+    const lista = [...unicas.values()].sort((a, b) => b.peso - a.peso);
+    let estimado = tamVector; const elegidas = new Set();
+    for(const u of lista){
+      if(estimado <= LIMITE_PDF_MB * 1048576 * nivel.objetivo) break;
+      const b = caja(u.p), pxImg = (b.w / 72 * nivel.rasterPpi) * (b.h / 72 * nivel.rasterPpi) * 0.2;   // ~0,2 bytes por píxel en JPG
+      if(u.peso <= pxImg) continue;                                                                    // pasarla a imagen no ahorra nada
+      elegidas.add(u.clave); estimado -= (u.peso - pxImg);
+    }
+    opc.rasterPaginas = elegidas;
+  }
+  for(let i = 0; i < piezas.length; i++){
+    const p = piezas[i];
+    if(msg) msg.textContent = 'Armando el PDF con los archivos originales: pieza ' + (i+1) + ' de ' + piezas.length + (total > 1 ? ' (intento ' + intento + ' de ' + total + ')' : '') + '…';
+    const b = caja(p);
+    const s = await fab.obtener(p.it, { box:b, fit:p.fit }); fab.cuenta[s.clase]++;
+    colocarPieza(pg, s, b, p.it, p.fit);
+  }
+  pg.drawImage(await out.embedPng(await png.arrayBuffer()), { x:0, y:0, width:Wp, height:Hp });   // títulos, marcos, anillos y pie encima
+  const blob = new Blob([await out.save()], { type:'application/pdf' });
+  return { blob, cuenta:fab.cuenta };
+}
+async function pdfBlobVectorial(msg){
+  const PL = window.PDFLib; if(!PL) throw new Error('pdf-lib no está cargado');
+  const cv = document.getElementById('lienzo');
+  let png, piezas;
+  try{
+    PIEZAS_CAPA = [];
+    dibujarMontaje({ capa:true });               // todo menos el contenido de las piezas, sobre fondo transparente
+    piezas = PIEZAS_CAPA;
+    png = await new Promise(ok => cv.toBlob(ok, 'image/png'));
+  } finally { PIEZAS_CAPA = null; dibujarMontaje(); }   // la vista previa vuelve a su aspecto normal pase lo que pase
+  if(!png) throw new Error('no se pudo generar la capa del montaje');
+  const limite = LIMITE_PDF_MB * 1048576;
+  let r = null, nivelUsado = 0, tamVector = 0;
+  for(let n = 0; n < NIVELES_PDF.length; n++){
+    r = await armarPdfConPiezas(piezas, png, cv, NIVELES_PDF[n], tamVector, msg, n + 1, NIVELES_PDF.length);
+    nivelUsado = n; if(n === 0) tamVector = r.blob.size;
+    if(r.blob.size <= limite) break;
+  }
+  const { blob, cuenta } = r, mb = (blob.size / 1048576).toFixed(1);
+  const partes = [];
+  if(cuenta.vector) partes.push(cuenta.vector + ' pieza(s) en vector');
+  if(cuenta.foto) partes.push(cuenta.foto + ' foto(s) a su resolución original');
+  if(cuenta.reducida) partes.push(cuenta.reducida + ' foto(s) reducida(s) a lo que necesita su tamaño impreso');
+  if(cuenta.raster) partes.push(cuenta.raster + ' página(s) pesada(s) pasadas a imagen');
+  if(cuenta.previa) partes.push(cuenta.previa + ' con la imagen de la vista previa (vuelve a cargar el archivo del cliente para tener el vector)');
+  blob.resumen = 'PDF listo (' + mb + ' MB, máximo ' + LIMITE_PDF_MB + '). ' + (partes.length ? partes.join(', ') + '.' : '');
+  if(blob.size > limite){ blob.respaldo = true; blob.resumen += ' ATENCIÓN: sigue pasando de ' + LIMITE_PDF_MB + ' MB aun con la mayor reducción; revisa si cargaste archivos muy pesados o demasiadas páginas.'; }
+  return blob;
+}
+async function pdfBlobCliente(msg){
+  try{ return await pdfBlobVectorial(msg); }
+  catch(e){
+    console.warn('PDF vectorial no disponible, se usa el PDF de imagen:', e);
+    dibujarMontaje();
+    const b = await pdfBlob(); b.respaldo = true;
+    b.resumen = 'No se pudo armar el PDF vectorial (' + (e.message || e) + '): se generó el PDF de imagen de siempre.';
+    return b;
+  }
+}
 function bajar(blob, nombre){
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nombre;
   document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 1500);
@@ -1851,7 +1998,12 @@ function bajar(blob, nombre){
 async function descargar(tipo){
   if(!confirmarFaltantes()) return;
   dibujarMontaje();
-  if(tipo==='pdf') bajar(await pdfBlob(), nombreArchivo()+'.pdf');
+  if(tipo==='pdf'){
+    const msg = document.getElementById('msgGuardar'); msg.style.color = '#1e3a5f'; msg.textContent = 'Armando el PDF con los archivos originales…';
+    const blob = await pdfBlobCliente(msg);
+    bajar(blob, nombreArchivo()+'.pdf');
+    msg.style.color = blob.respaldo ? '#b45309' : '#1a7d3f'; msg.textContent = blob.resumen || '';
+  }
   else bajar(await canvasABlob('image/jpeg', 0.93), nombreArchivo()+'.jpg');
 }
 
@@ -1865,7 +2017,7 @@ async function guardarProyecto(){
     const copia = JSON.parse(JSON.stringify(S, (k, v)=> (k==='img' || k==='fuente' ? undefined : v)));
     const datos = { version:1, guardado:new Date().toISOString(), S:copia };
     const blob = new Blob([JSON.stringify(datos)], { type:'application/json' });
-    const nombre = nombreArchivo().replace('montaje_','proyecto_') + '.montaje.json';
+    const nombre = nombreProyecto();
     // con la estación conectada se guarda en la carpeta del trabajo; si no, se descarga en la carpeta de Descargas del PC
     let dest = '';
     if(window.tacticalEstacion && (S.ot || S.cliente) && await tacticalEstacion.estado()){
@@ -2141,7 +2293,7 @@ async function descargarPrueba(formato){
     const pin = PINZA_DIGITAL_CM*mm, xo = W >= H ? pin : 0, yo = W >= H ? 0 : pin, Wu = W - xo, Hu = H - yo;   // zona que la pinza no muerde
     if(n>0) doc.addPage([W, H], W >= H ? 'l' : 'p');
     // encabezado: logo, sección y datos del trabajo
-    if(logoUrl){ const lw = 38, lh = lw*logoImg.naturalHeight/logoImg.naturalWidth; doc.addImage(logoUrl, 'PNG', xo+m, yo+m, lw, lh); }
+    if(logoUrl){ const lw = 38, lh = lw*logoImg.naturalHeight/logoImg.naturalWidth; doc.addImage(logoUrl, 'PNG', xo+m, yo+m, lw, lh, undefined, 'FAST'); }
     doc.setFont('helvetica','bold'); doc.setFontSize(12); doc.setTextColor(30,30,30); doc.text(recorta((h.num||(h.gi+1))+'. '+h.g.titulo, Wu-2*m-44-52), xo+m+44, yo+m+8);
     doc.setFont('helvetica','normal'); doc.setFontSize(8); doc.setTextColor(110,110,110);
     doc.text(`${S.cliente||''}${S.ot?' · '+(/^ot/i.test(S.ot)?S.ot:'OT '+S.ot):''} · ${fechaHoyLarga()}`, W-m, yo+m+5, { align:'right' });
@@ -2169,7 +2321,8 @@ async function descargarPrueba(formato){
         const cwMm = celdaW*mm, chMm = celdaH*mm;
         const ox = S.anilPos==='lateral' ? ((sl.cara==='respaldo') ? cwMm - w : 0) : (cwMm - w)/2;     // misma ubicación de la hoja dentro de la celda que en el montaje
         const oy = S.anilPos==='lateral' ? (chMm - hh)/2 : 0;
-        doc.addImage(ac.toDataURL('image/png'), 'PNG', x - ox - padPx/ppc*mm, yTop - oy - padPx/ppc*mm, ac.width/ppc*mm, ac.height/ppc*mm);
+        // 'FAST': sin esto jsPDF guarda el PNG SIN comprimir (un PNG de anillos de 146 KB pasaba a 4,9 MB dentro del PDF; en un catálogo de 20 páginas son ~100 MB)
+        doc.addImage(ac.toDataURL('image/png'), 'PNG', x - ox - padPx/ppc*mm, yTop - oy - padPx/ppc*mm, ac.width/ppc*mm, ac.height/ppc*mm, undefined, 'FAST');
       }
       // título de la pieza
       doc.setFont('helvetica','bold'); doc.setFontSize(8.5); doc.setTextColor(40,40,40);
@@ -2187,7 +2340,7 @@ async function descargarPrueba(formato){
     doc.setFont('helvetica','normal'); doc.setFontSize(7); doc.setTextColor(150,150,150);
     doc.text(`Hoja ${n+1} de ${pl.hojas.length}`, W-m, H-m+3, { align:'right' });
   }
-  const base = nombreArchivo().replace('montaje_','prueba_impresion_');
+  const base = nombreArchivo('prueba');
   let bytes, calidad;
   try{
     msg.style.color = '#1e3a5f'; msg.textContent = 'Insertando los archivos originales (vectores y fotos a resolución completa)…';
@@ -2211,25 +2364,119 @@ async function descargarPrueba(formato){
    - Fotos JPG/PNG: el archivo ORIGINAL a resolución completa, sin volver a comprimir (WebP se pasa a PNG sin pérdida).
    - Proyectos reabiertos (no guardan los originales): se usa la imagen de la vista previa, sin recomprimirla otra vez.
    Las piezas van DEBAJO de lo que dibuja jsPDF (títulos, cotas, marcos y anillos), igual que antes. */
-async function componerPruebaOriginales(doc, piezas, msg){
-  const PL = window.PDFLib; if(!PL) throw new Error('pdf-lib no está cargado');
-  const K = 72/25.4;                                               // mm -> puntos
-  const out = await PL.PDFDocument.create();
-  const sobre = await PL.PDFDocument.load(doc.output('arraybuffer'));
-  const capas = await out.embedPages(sobre.getPages());
-  const cacheDocs = new Map(), cacheEmb = new Map();
-  const cuenta = { vector:0, foto:0, previa:0 };
+/* Archivos ORIGINALES del cliente dentro de un PDF de pdf-lib (los usan la prueba de impresión y el PDF del montaje para el cliente).
+   PDF / .ai -> la página como VECTOR; foto -> el archivo original sin recomprimir; sin original (proyecto reabierto) -> la imagen de la vista previa. */
+/* opc (solo el PDF del cliente, para no pasar el tope de peso; la prueba de impresión no lo usa y conserva todo a resolución completa):
+   - ppiFoto: las fotos se reducen a esa resolución según el tamaño con el que quedan impresas (una foto de 3000 px que mide 3 cm pesa de más).
+   - rasterPaginas (Set de claves 'pdf:…#n'): páginas de PDF que se pasan a imagen JPG de opc.rasterPpi ppp en vez de vector (las más pesadas, solo si hace falta).
+   - optimizarPdf (+ ppiPdf, alProgreso): los PDF leídos desde la estación de diseño se leen desde su copia optimizada a ppiPdf ppp (prueba de impresión: 300 ppp).
+   obtener(it, ctx) recibe ctx = { box, fit } (la caja donde va la pieza) para saber a qué tamaño se imprime. */
+function fabricaPiezasOriginales(out, opc){
+  opc = opc || {};
+  const PL = window.PDFLib;
+  const cacheDocs = new Map(), cacheEmb = new Map(), pdfjsDocs = new Map();
+  const cuenta = { vector:0, foto:0, previa:0, reducida:0, raster:0 };
+  const optimizados = new Map(), avisos = [];
+  const nombreDe = fuente => decodeURIComponent(String(fuente.ruta || fuente.url || 'archivo').split('/').pop().split('?').pop().replace(/^ruta=.*%2F/i, ''));
+  // Con la estación de diseño conectada, un PDF pesado se lee desde su COPIA OPTIMIZADA (imágenes a opc.ppiPdf ppp, vectores y texto intactos); el original no se toca.
+  async function urlDe(fuente){
+    const E = (typeof tacticalEstacion !== 'undefined') ? tacticalEstacion : null;   // es una const de tactical-estacion.js (no cuelga de window)
+    if(!(opc.optimizarPdf && fuente.ruta && E)) return fuente.url;
+    if(!optimizados.has(fuente.ruta)){
+      let r = null;
+      try{
+        if(await E.estado() && E.puedeOptimizar && E.puedeOptimizar()){
+          if(opc.alProgreso) opc.alProgreso('Optimizando ' + nombreDe(fuente) + ' a ' + (opc.ppiPdf || 300) + ' ppp (si es muy pesado puede tardar unos minutos)…');
+          const resp = await E.optimizar(fuente.ruta, opc.ppiPdf || 300);
+          if(resp && resp.ok) r = resp; else avisos.push('No se pudo optimizar ' + nombreDe(fuente) + ': ' + ((resp && resp.error) || 'la estación no respondió') + '.');
+        }
+      } catch(e){ avisos.push('No se pudo optimizar ' + nombreDe(fuente) + ': ' + (e.message || e) + '.'); }
+      optimizados.set(fuente.ruta, r);
+    }
+    const r = optimizados.get(fuente.ruta);
+    return (r && r.optimizado && r.ruta) ? E.urlArchivo(r.ruta) : fuente.url;
+  }
   async function bytesDe(fuente){
     if(fuente.buf instanceof ArrayBuffer) return fuente.buf;
-    if(typeof fuente.url === 'string') return await (await fetch(fuente.url)).arrayBuffer();
+    if(typeof fuente.url === 'string'){
+      const url = await urlDe(fuente);
+      const b = await (await fetch(url)).arrayBuffer();
+      if(opc.optimizarPdf && url === fuente.url && b.byteLength > 60 * 1048576 && !avisos.some(a => a.startsWith(nombreDe(fuente))))
+        avisos.push(nombreDe(fuente) + ' pesa ' + Math.round(b.byteLength / 1048576) + ' MB y no se pudo optimizar: abre la estación de diseño (actualizada) para reducirlo a 300 ppp.');
+      return b;
+    }
     if(fuente.blob instanceof Blob) return await fuente.blob.arrayBuffer();
     return null;
   }
-  async function obtener(it){
+  // Foto a la resolución que necesita su tamaño impreso (ppiFoto). Devuelve null si ya está en una resolución razonable.
+  async function fotoReducida(it, f, ctx, claveBase){
+    let bmp; try{ bmp = await createImageBitmap(f.blob); } catch(e){ return null; }
+    const rc = it.recorte || { x0:0, x1:1 };
+    const d = dimsColocacion(bmp.width, bmp.height, ctx.box, ctx.fit, rc);
+    const needW = Math.max(16, Math.ceil((d.dw / (rc.x1 - rc.x0)) / 72 * opc.ppiFoto));
+    if(bmp.width <= needW * 1.15){ if(bmp.close) bmp.close(); return null; }
+    const clave = claveBase + ':r' + needW;
+    if(cacheEmb.has(clave)){ if(bmp.close) bmp.close(); return cacheEmb.get(clave); }
+    const needH = Math.max(1, Math.round(needW * bmp.height / bmp.width));
+    let origen = bmp, w = bmp.width, h = bmp.height;
+    while(w / 2 >= needW){   // reducción por mitades: queda más limpia que de golpe
+      const c = document.createElement('canvas'); w = Math.round(w / 2); h = Math.round(h / 2); c.width = w; c.height = h;
+      const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(origen, 0, 0, w, h); origen = c;
+    }
+    const cv = document.createElement('canvas'); cv.width = needW; cv.height = needH;
+    const cx = cv.getContext('2d'); cx.imageSmoothingQuality = 'high'; cx.drawImage(origen, 0, 0, needW, needH);
+    if(bmp.close) bmp.close();
+    const px = cx.getImageData(0, 0, needW, needH).data; let alfa = false;
+    for(let i = 3; i < px.length; i += 4){ if(px[i] < 250){ alfa = true; break; } }   // con transparencia -> PNG; si no, JPG
+    const blob = await new Promise(ok => alfa ? cv.toBlob(ok, 'image/png') : cv.toBlob(ok, 'image/jpeg', 0.85));
+    const emb = alfa ? await out.embedPng(await blob.arrayBuffer()) : await out.embedJpg(await blob.arrayBuffer());
+    const r = { tipo:'imagen', obj:emb, w:emb.width, h:emb.height, recorte:true, clase:'reducida' };
+    cacheEmb.set(clave, r); return r;
+  }
+  // Página de PDF pasada a imagen JPG (opc.rasterPpi) cuando es demasiado pesada para ir en vector
+  async function rasterizarPagina(it, f, ctx, claveBase){
+    const pdfjs = window.pdfjsLib; if(!pdfjs) throw new Error('pdf.js no está cargado');
+    const claveDoc = f.url || f.buf;
+    let doc = pdfjsDocs.get(claveDoc);
+    if(!doc){ const b = await bytesDe(f); if(!b) throw new Error('sin bytes'); doc = await pdfjs.getDocument({ data: new Uint8Array(b.slice(0)) }).promise; pdfjsDocs.set(claveDoc, doc); }
+    const pagina = await doc.getPage(f.pagina);
+    const v1 = pagina.getViewport({ scale:1 });
+    const rc = it.recorte || { x0:0, x1:1 };
+    const d = dimsColocacion(v1.width, v1.height, ctx.box, ctx.fit, rc);
+    const pxW = Math.min(4000, Math.max(16, Math.ceil((d.dw / (rc.x1 - rc.x0)) / 72 * opc.rasterPpi)));
+    const clave = 'ras:' + claveBase + ':' + pxW;
+    if(cacheEmb.has(clave)) return cacheEmb.get(clave);
+    const vp = pagina.getViewport({ scale: pxW / v1.width });
+    const cv = document.createElement('canvas'); cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
+    const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height);
+    await pagina.render({ canvasContext:cx, viewport:vp }).promise;
+    const blob = await new Promise(ok => cv.toBlob(ok, 'image/jpeg', 0.85));
+    const emb = await out.embedJpg(await blob.arrayBuffer());
+    const r = { tipo:'imagen', obj:emb, w:emb.width, h:emb.height, recorte:true, clase:'raster' };
+    cacheEmb.set(clave, r); return r;
+  }
+  // Cuánto pesa una página de PDF original si va en vector (se mide metiéndola sola en un PDF; sirve para decidir cuáles pasar a imagen)
+  async function pesoPagina(it){
+    const f = it.fuente; if(!f || f.tipo !== 'pdf') return 0;
+    const clave = 'peso:' + (f.url || it.archivo) + '#' + f.pagina;
+    if(cacheEmb.has(clave)) return cacheEmb.get(clave);
+    try{
+      const claveDoc = f.url || f.buf;
+      let src = cacheDocs.get(claveDoc);
+      if(!src){ const b = await bytesDe(f); if(!b) return 0; src = await PL.PDFDocument.load(b, { ignoreEncryption:true, updateMetadata:false }); cacheDocs.set(claveDoc, src); }
+      const pg = src.getPage(f.pagina - 1), cb = pg.getCropBox();
+      const tmp = await PL.PDFDocument.create();
+      const emb = await tmp.embedPage(pg, { left:cb.x, bottom:cb.y, right:cb.x + cb.width, top:cb.y + cb.height });
+      tmp.addPage([cb.width, cb.height]).drawPage(emb);
+      const n = (await tmp.save()).length; cacheEmb.set(clave, n); return n;
+    } catch(e){ return 0; }
+  }
+  async function obtener(it, ctx){
     const f = it.fuente;
     try{
       if(f && f.tipo === 'pdf'){
         const clave = 'pdf:' + (f.url || it.archivo) + '#' + f.pagina;
+        if(opc.rasterPaginas && opc.rasterPaginas.has(clave) && ctx) return await rasterizarPagina(it, f, ctx, clave);
         if(cacheEmb.has(clave)) return cacheEmb.get(clave);
         const claveDoc = f.url || f.buf;
         let src = cacheDocs.get(claveDoc);
@@ -2243,6 +2490,7 @@ async function componerPruebaOriginales(doc, piezas, msg){
       }
       if(f && f.tipo === 'img' && f.blob instanceof Blob){
         const clave = 'img:' + it.archivo + ':' + f.blob.size;
+        if(opc.ppiFoto && ctx){ const red = await fotoReducida(it, f, ctx, clave); if(red) return red; }
         if(cacheEmb.has(clave)) return cacheEmb.get(clave);
         let emb; const ext = (f.ext || '').toLowerCase();
         if(ext === 'jpg' || ext === 'jpeg') emb = await out.embedJpg(await f.blob.arrayBuffer());
@@ -2256,7 +2504,7 @@ async function componerPruebaOriginales(doc, piezas, msg){
         const r = { tipo:'imagen', obj:emb, w:emb.width, h:emb.height, recorte:true, clase:'foto' };
         cacheEmb.set(clave, r); return r;
       }
-    } catch(e){ console.warn('Prueba: se usa la vista previa para', it.nombre, '-', e.message || e); }
+    } catch(e){ console.warn('Se usa la vista previa para', it.nombre, '-', e.message || e); }
     // sin original: la imagen de la vista previa tal cual (sin volver a comprimir)
     const clave = 'prev:' + it.id;
     if(cacheEmb.has(clave)) return cacheEmb.get(clave);
@@ -2265,6 +2513,40 @@ async function componerPruebaOriginales(doc, piezas, msg){
     const r = { tipo:'imagen', obj:emb, w:emb.width, h:emb.height, recorte:false, clase:'previa' };
     cacheEmb.set(clave, r); return r;
   }
+  return { obtener, cuenta, pesoPagina, avisos, optimizados };
+}
+// Tamaño con el que una pieza (w x h, en cualquier unidad) queda dentro de su caja según el encaje (cover/contain) y el recorte horizontal rc
+function dimsColocacion(w, h, box, fit, rc){
+  const visW = w * (rc.x1 - rc.x0), visH = h;
+  const ar = visW / visH, cr = box.w / box.h;
+  let dw, dh;
+  if(fit === 'cover'){ if(ar > cr){ dh = box.h; dw = dh*ar; } else { dw = box.w; dh = dw/ar; } }
+  else { if(ar > cr){ dw = box.w; dh = dw/ar; } else { dh = box.h; dw = dh*ar; } }
+  return { dw, dh, visW, visH, k: dw / visW };
+}
+// Dibuja una pieza (vector o imagen) dentro de su caja (puntos PDF, origen abajo-izquierda), con el mismo encaje (cover/contain) y recorte de siempre
+function colocarPieza(pg, s, box, it, fit){
+  const PL = window.PDFLib;
+  const rc = (s.recorte && it.recorte) ? it.recorte : { x0:0, x1:1 };
+  const { dw, dh, k } = dimsColocacion(s.w, s.h, box, fit, rc);
+  const cx = box.x + (box.w - dw)/2, cy = box.y + (box.h - dh)/2;
+  pg.drawRectangle({ x:box.x, y:box.y, width:box.w, height:box.h, color:PL.rgb(1,1,1) });
+  const clip = fit === 'cover' ? box : { x:cx, y:cy, w:dw, h:dh };
+  pg.pushOperators(PL.pushGraphicsState(), PL.rectangle(clip.x, clip.y, clip.w, clip.h), PL.clip(), PL.endPath());
+  const opts = { x: cx - rc.x0*s.w*k, y: cy, width: s.w*k, height: s.h*k };
+  if(s.tipo === 'pagina') pg.drawPage(s.obj, opts); else pg.drawImage(s.obj, opts);
+  pg.pushOperators(PL.popGraphicsState());
+}
+async function componerPruebaOriginales(doc, piezas, msg){
+  const PL = window.PDFLib; if(!PL) throw new Error('pdf-lib no está cargado');
+  const K = 72/25.4;                                               // mm -> puntos
+  const out = await PL.PDFDocument.create();
+  const sobre = await PL.PDFDocument.load(doc.output('arraybuffer'));
+  const capas = await out.embedPages(sobre.getPages());
+  /* Conde 2026-12-02: ppp óptimos para la Ricoh Pro C5100S. Las fotos no mejoran por encima de ~300 ppp (los vectores y el texto no tienen resolución y
+     no se tocan): fotos a 300 ppp según el tamaño impreso, y PDF pesados desde la estación (copia a 300 ppp). Un catálogo de 20 páginas pesaba 500 MB. */
+  const PPP_PRUEBA = 300;
+  const { obtener, cuenta, avisos, optimizados } = fabricaPiezasOriginales(out, { ppiFoto:PPP_PRUEBA, optimizarPdf:true, ppiPdf:PPP_PRUEBA, alProgreso: t => { if(msg) msg.textContent = t; } });
   const paginas = sobre.getPages();
   for(let i = 0; i < paginas.length; i++){
     const { width:Wp, height:Hp } = paginas[i].getSize();
@@ -2272,30 +2554,24 @@ async function componerPruebaOriginales(doc, piezas, msg){
     const deEsta = piezas.filter(p => p.pagina === i);
     for(const p of deEsta){
       if(msg) msg.textContent = 'Insertando archivos originales: hoja ' + (i+1) + ' de ' + paginas.length + '…';
-      const s = await obtener(p.it);
-      cuenta[s.clase]++;
       const box = { x: p.x*K, y: Hp - (p.y + p.h)*K, w: p.w*K, h: p.h*K };
-      const rc = (s.recorte && p.it.recorte) ? p.it.recorte : { x0:0, x1:1 };
-      const visW = s.w * (rc.x1 - rc.x0), visH = s.h;
-      const ar = visW / visH, cr = box.w / box.h;
-      let dw, dh;
-      if(p.fit === 'cover'){ if(ar > cr){ dh = box.h; dw = dh*ar; } else { dw = box.w; dh = dw/ar; } }
-      else { if(ar > cr){ dw = box.w; dh = dw/ar; } else { dh = box.h; dw = dh*ar; } }
-      const cx = box.x + (box.w - dw)/2, cy = box.y + (box.h - dh)/2, k = dw / visW;
-      pg.drawRectangle({ x:box.x, y:box.y, width:box.w, height:box.h, color:PL.rgb(1,1,1) });
-      const clip = p.fit === 'cover' ? box : { x:cx, y:cy, w:dw, h:dh };
-      pg.pushOperators(PL.pushGraphicsState(), PL.rectangle(clip.x, clip.y, clip.w, clip.h), PL.clip(), PL.endPath());
-      const opts = { x: cx - rc.x0*s.w*k, y: cy, width: s.w*k, height: s.h*k };
-      if(s.tipo === 'pagina') pg.drawPage(s.obj, opts); else pg.drawImage(s.obj, opts);
-      pg.pushOperators(PL.popGraphicsState());
+      const s = await obtener(p.it, { box, fit:p.fit });
+      cuenta[s.clase]++;
+      colocarPieza(pg, s, box, p.it, p.fit);
     }
     pg.drawPage(capas[i], { x:0, y:0, width:Wp, height:Hp });   // títulos, cotas, marcos y anillos encima
   }
-  const partes = [];
+  const partes = [], MB = b => (b / 1048576).toFixed(b >= 10485760 ? 0 : 1) + ' MB';
   if(cuenta.vector) partes.push(cuenta.vector + ' en vector');
-  if(cuenta.foto) partes.push(cuenta.foto + ' foto(s) a resolución original');
+  if(cuenta.foto) partes.push(cuenta.foto + ' foto(s) que ya tenían una resolución adecuada');
+  if(cuenta.reducida) partes.push(cuenta.reducida + ' foto(s) reducida(s) a ' + PPP_PRUEBA + ' ppp según su tamaño impreso');
+  const opt = [...optimizados.values()].filter(r => r && r.optimizado);
+  if(opt.length) partes.push(opt.length + ' PDF optimizado(s) a ' + PPP_PRUEBA + ' ppp (' + MB(opt.reduce((a, r) => a + r.bytes_antes, 0)) + ' → ' + MB(opt.reduce((a, r) => a + r.bytes_despues, 0)) + ')');
   if(cuenta.previa) partes.push(cuenta.previa + ' con la imagen de la vista previa (vuelve a cargar el archivo para máxima calidad)');
-  return { bytes: await out.save(), resumen: partes.length ? 'Piezas: ' + partes.join(', ') + '.' : '' };
+  const bytes = await out.save();
+  let resumen = partes.length ? 'Piezas: ' + partes.join(', ') + '.' : '';
+  if(avisos.length) resumen += ' ATENCIÓN: ' + avisos.join(' ');
+  return { bytes, resumen };
 }
 // Convierte cada página del PDF de prueba en un JPG (ppp reales en la cabecera) para impresoras donde el PDF pesado se atasca
 async function pdfAJpgs(bytes, base, ppp, msg){
@@ -2337,6 +2613,7 @@ window.tacticalOnLogin = async function(){
   tacticalEstacion.alCambiar(()=>{ const l = document.getElementById('estacionArchivos'); if(l) delete l.dataset.cargada; estacionUI(); });
   tacticalEstacion.vigilar('estacionChip'); tacticalEstacion.estado().then(estacionUI);
   cargarContactos(); llenarComerciales(); construirSlots(); volcarForm(); seleccionarComercialInicial(); leerForm(false); volcarAnillado(); renderAnillado(); renderTodo();
+  vistaCargarPreferencia();
 })();
 </script>
 </body>

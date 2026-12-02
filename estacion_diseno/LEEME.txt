@@ -8,7 +8,9 @@ en internet (tacticalerp.github.io/erp), pero cuando la estacion esta abierta pu
   * crear la carpeta de cada trabajo (OT - Cliente) con "originales", "montaje" y "salida";
   * leer archivos pesados (PDF de 500 MB o mas) directamente del disco, por partes, sin subirlos;
   * guardar en el disco los montajes y los JPG del plotter, con el nombre del dia
-    ("17 octubre", "B 17 octubre"...).
+    ("17 octubre", "B 17 octubre"...);
+  * (version 1.1) OPTIMIZAR PDF pesados para la prueba de impresion: hace una copia con las imagenes a 300 ppp
+    (lo que la Ricoh Pro C5100S puede aprovechar), sin tocar el texto ni los vectores ni el original.
 Nada de esto sale del computador: el programa solo escucha en este mismo PC.
 
 Instalacion (una sola vez, en el PC de diseno)
@@ -24,6 +26,19 @@ Uso diario
    dejala abierta mientras trabajas.
 2. Entra al ERP normalmente. En Montajes veras "Estacion de diseno conectada" en verde.
 3. Para cerrar la estacion, cierra la ventana negra.
+
+Optimizar PDF pesados (version 1.1)
+-----------------------------------
+* Al armar la "Prueba de impresion", si un PDF cargado desde la estacion pesa mas de 8 MB, la estacion crea (una sola vez)
+  una copia en  originales\_optimizados\<nombre> 300ppp.pdf  y la prueba se arma con esa copia. El original NO se toca.
+  Un catalogo de 20 paginas de ~280 MB queda en ~30 MB (en una prueba: 15 segundos la primera vez, al instante despues).
+* Las fotos sueltas (JPG/PNG) tambien se reducen a 300 ppp segun el tamano al que quedan impresas.
+* Texto, vectores e imagenes de un solo color (lineas, logos escaneados) no se tocan.
+* PyMuPDF reduce de a mitades: una imagen de 480 ppp se queda en 480 (nunca baja de 300).
+* Si el PDF cambia, se vuelve a optimizar solo. Puedes borrar la carpeta _optimizados cuando quieras.
+* Necesita PyMuPDF reciente: abre instalar.bat una vez (ya trae "--upgrade"). Si no esta listo, la prueba funciona igual
+  (con el archivo original) y avisa que pesa mucho.
+* La estacion debe ser la version 1.1 o mayor: el ERP lo muestra en el panel "Estacion de diseno" de Montajes.
 
 Carpetas
 --------

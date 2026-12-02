@@ -10,8 +10,9 @@ Programa pequeño que corre en el PC de diseño (Windows) y le sirve a las herra
     de 500 MB se lee sin cargarlo entero en la memoria del navegador.
   * Guarda en el disco lo que generan las herramientas (montajes, JPG del plotter) y calcula el
     nombre consecutivo del día ("17 octubre", "B 17 octubre", ...).
+  * (v1.1) Optimiza PDF pesados: copia con las imágenes a 300 ppp para la prueba de impresión (PyMuPDF).
 
-Solo usa la biblioteca estándar de Python (no hay que instalar nada para esta fase).
+El resto solo usa la biblioteca estándar de Python (PyMuPDF solo hace falta para optimizar PDF).
 Solo escucha en 127.0.0.1 (este mismo computador) y solo atiende a las páginas del ERP.
 """
 import json, os, re, shutil, sys, time, threading, traceback
@@ -23,7 +24,7 @@ except Exception:
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs, unquote
 
-VERSION = "1.0"
+VERSION = "1.1"
 CARPETA_PROGRAMA = os.path.dirname(os.path.abspath(__file__))
 ARCHIVO_CONFIG = os.path.join(CARPETA_PROGRAMA, "config.json")
 MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
@@ -154,6 +155,90 @@ def nombre_plotter(fecha=None):
             return base + " (otro)", n
 
 
+# ---------- OPTIMIZADOR DE PDF PESADOS (Conde 2026-12-02) ----------
+# Un catálogo de 20 páginas llegaba a pesar 500 MB porque las imágenes traen mucha más resolución de la que la impresora puede usar
+# (Ricoh Pro C5100S: las fotos no mejoran por encima de ~300 ppp; los vectores y textos no tienen resolución). Esta opción hace una COPIA
+# del PDF con las imágenes a PPP_DEFECTO (y, de paso, las fotos sin pérdida -Flate- pasan a JPG), SIN tocar el texto ni los vectores
+# y SIN tocar el original. La copia queda en <carpeta del archivo>\_optimizados\<nombre> 300ppp.pdf y se reutiliza mientras el original no cambie.
+# Las imágenes de 1 solo color (línea, logos escaneados) no se tocan. PyMuPDF reduce por factores enteros: una imagen de 480 ppp se queda en 480
+# (nunca baja de la resolución pedida).
+UMBRAL_OPTIMIZAR = 8 * 1024 * 1024         # los PDF más livianos que esto no se tocan
+PPP_DEFECTO, CALIDAD_DEFECTO = 300, 85
+_turno_optimizar = threading.Semaphore(1)  # de a uno: gasta mucha memoria y disco
+
+
+def optimizador_disponible():
+    try:
+        import fitz
+        return hasattr(fitz.Document, "rewrite_images")
+    except Exception:
+        return False
+
+
+def optimizar_pdf(rel, ppp=PPP_DEFECTO, calidad=CALIDAD_DEFECTO, umbral=UMBRAL_OPTIMIZAR):
+    """Devuelve {ok, optimizado, ruta (relativa a la raíz, la que debe leerse), bytes_antes, bytes_despues, cache, motivo}."""
+    origen = ruta_segura(rel)
+    if not os.path.isfile(origen):
+        raise ValueError("No encuentro ese archivo.")
+    antes = os.path.getsize(origen)
+    base_resp = {"ok": True, "optimizado": False, "ruta": rel, "bytes_antes": antes}
+    if os.path.splitext(origen)[1].lower() not in (".pdf", ".ai"):
+        return dict(base_resp, motivo="no es un PDF")
+    if antes < umbral:
+        return dict(base_resp, motivo="liviano")
+    ppp = max(100, min(600, int(ppp))); calidad = max(40, min(95, int(calidad)))
+    carpeta = os.path.join(os.path.dirname(origen), "_optimizados")
+    nombre = "%s %dppp" % (os.path.splitext(os.path.basename(origen))[0], ppp)
+    destino, marca = os.path.join(carpeta, nombre + ".pdf"), os.path.join(carpeta, nombre + ".igual")   # .igual = ya estaba bien: no repetir
+
+    def mas_nuevo(p):
+        return os.path.isfile(p) and os.path.getmtime(p) >= os.path.getmtime(origen)
+
+    def respuesta_cache():
+        if mas_nuevo(destino) and os.path.getsize(destino) > 0:
+            return dict(base_resp, optimizado=True, cache=True, ruta=os.path.relpath(destino, raiz()).replace(os.sep, "/"),
+                        bytes_despues=os.path.getsize(destino))
+        if mas_nuevo(marca):
+            return dict(base_resp, motivo="ya estaba a una resolución razonable", cache=True)
+        return None
+
+    r = respuesta_cache()
+    if r:
+        return r
+    if not optimizador_disponible():
+        raise ValueError("Falta actualizar PyMuPDF para optimizar PDF pesados: abre instalar.bat de la estación de diseño.")
+    with _turno_optimizar:
+        r = respuesta_cache()          # otra petición pudo haberlo terminado mientras se esperaba el turno
+        if r:
+            return r
+        import fitz
+        t0 = time.time()
+        print("[..] Optimizando %s (%.0f MB) a %d ppp…" % (os.path.basename(origen), antes / 1048576, ppp))
+        os.makedirs(carpeta, exist_ok=True)
+        temporal = destino + ".parte"
+        doc = fitz.open(origen, filetype="pdf")
+        try:
+            if doc.needs_pass:
+                raise ValueError("El PDF tiene contraseña: no se puede optimizar.")
+            doc.rewrite_images(dpi_threshold=int(ppp * 1.5), dpi_target=ppp, quality=calidad,
+                               lossy=True, lossless=True, bitonal=False)
+            doc.ez_save(temporal)
+        finally:
+            doc.close()
+        despues = os.path.getsize(temporal)
+        if despues >= antes * 0.9:     # casi no ahorra: se deja el original y se anota para no repetirlo
+            os.remove(temporal)
+            with open(marca, "w") as f:
+                f.write("sin mejora: %d -> %d bytes" % (antes, despues))
+            print("[OK] %s ya estaba a una resolución razonable (no se cambia)." % os.path.basename(origen))
+            return dict(base_resp, motivo="ya estaba a una resolución razonable")
+        os.replace(temporal, destino)
+        if os.path.exists(marca):
+            os.remove(marca)
+        print("[OK] Optimizado: %s  %.1f MB -> %.1f MB  (%.0f s)" % (os.path.basename(origen), antes / 1048576, despues / 1048576, time.time() - t0))
+        return dict(base_resp, optimizado=True, cache=False, ruta=os.path.relpath(destino, raiz()).replace(os.sep, "/"), bytes_despues=despues)
+
+
 class Manejador(BaseHTTPRequestHandler):
     server_version = "EstacionDiseno/" + VERSION
     protocol_version = "HTTP/1.1"
@@ -267,6 +352,9 @@ class Manejador(BaseHTTPRequestHandler):
                 return self.guardar_plotter(q)
             if metodo == "POST" and ruta == "/abrir":
                 return self.abrir_carpeta()
+            if metodo == "POST" and ruta == "/optimizar":
+                return self.responder_json(optimizar_pdf(q.get("ruta"), q.get("ppp") or PPP_DEFECTO, q.get("calidad") or CALIDAD_DEFECTO,
+                                                         int(q["umbralMb"]) * 1048576 if q.get("umbralMb") else UMBRAL_OPTIMIZAR))
             self.error(404, "No existe esa opción.")
         except PermissionError as e:
             self.error(403, str(e))
@@ -284,6 +372,7 @@ class Manejador(BaseHTTPRequestHandler):
             "espacioLibreGb": espacio_libre_gb(raiz()),
             "sistema": sys.platform, "python": sys.version.split()[0],
             "librerias": {"pymupdf": hay_libreria("fitz"), "pillow": hay_libreria("PIL")},
+            "optimizador": optimizador_disponible(),   # ¿se pueden optimizar PDF pesados? (PyMuPDF reciente)
         })
 
     def cambiar_config(self):
