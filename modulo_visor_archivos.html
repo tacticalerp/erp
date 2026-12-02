@@ -51,6 +51,19 @@
   #lienzo{display:block;margin:12px auto;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.35);transform-origin:0 0;}
   #cargandoPag{position:absolute;inset:0;display:none;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:14px;background:rgba(18,22,29,.35);}
   .leyenda{font-size:11.5px;color:var(--muted);margin-top:6px;line-height:1.4;}
+  /* reglas (Conde 2026-12-02: "pon reglas, la idea es tener al menos un aproximado de cuánto puede medir un objeto") */
+  .reglas{display:grid;grid-template-columns:22px minmax(0,1fr);grid-template-rows:22px auto;border-radius:6px;overflow:hidden;}
+  .reglas .esq{background:#f8fafc;border-right:1px solid #94a3b8;border-bottom:1px solid #94a3b8;font-size:9.5px;font-weight:700;color:#475569;display:flex;align-items:center;justify-content:center;}
+  #reglaH,#reglaV{display:block;background:#f8fafc;width:100%;height:100%;}
+  #reglaH{border-bottom:1px solid #94a3b8;} #reglaV{border-right:1px solid #94a3b8;}
+  .reglas #lienzoWrap{border-radius:0;}
+  #lienzoWrap.midiendo{cursor:crosshair;touch-action:none;}
+  #bMedir[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff;}
+  #medidaCaja{position:absolute;border:2px solid #e11d48;background:rgba(225,29,72,.10);pointer-events:none;z-index:2;}
+  #medidaCaja span{position:absolute;left:50%;top:100%;transform:translate(-50%,6px);background:#e11d48;color:#fff;font-size:12.5px;font-weight:800;padding:2px 8px;border-radius:999px;white-space:nowrap;}
+  .medida-res{margin-top:6px;background:#fff;border:1px solid #fda4af;border-radius:6px;padding:6px 10px;font-size:13px;color:#881337;display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+  .medida-res b{font-size:15px;}
+  .medida-res button{margin-left:auto;background:#fff;border:1px solid #94a3b8;border-radius:5px;padding:3px 10px;font-size:12px;font-weight:700;color:#334155;cursor:pointer;}
 
   .datos .panel{padding:12px 14px;}
   .tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
@@ -120,9 +133,16 @@
           <span class="txt" id="tZoom">100%</span>
           <button onclick="zoomPaso(1.4)" aria-label="Acercar">+</button>
           <button onclick="zoomAjustar()">Ajustar</button>
+          <button id="bMedir" onclick="medirModo()" aria-pressed="false" title="Arrastra sobre el diseño para medir ancho × alto">📏 Medir</button>
         </div>
-        <div id="lienzoWrap"><canvas id="lienzo"></canvas><div id="cargandoPag">Dibujando…</div></div>
-        <div class="leyenda">En el celular puedes acercar con dos dedos. Los colores en pantalla son aproximados: sirven para revisar el diseño, no como prueba de color.</div>
+        <div class="reglas">
+          <div class="esq">cm</div>
+          <canvas id="reglaH" aria-hidden="true"></canvas>
+          <canvas id="reglaV" aria-hidden="true"></canvas>
+          <div id="lienzoWrap"><canvas id="lienzo"></canvas><div id="medidaCaja" hidden><span id="medidaTxt"></span></div><div id="cargandoPag">Dibujando…</div></div>
+        </div>
+        <div class="medida-res" id="medidaRes" hidden></div>
+        <div class="leyenda">Las reglas están en centímetros desde la esquina del corte. Con <b>📏 Medir</b> arrastra sobre un objeto para ver cuánto mide (aproximado; acerca la vista para más precisión). En el celular puedes acercar con dos dedos. Los colores en pantalla son aproximados: sirven para revisar el diseño, no como prueba de color.</div>
       </div>
       <div class="datos" id="datos"></div>
     </div>
@@ -167,7 +187,8 @@ function abrirOtro(){
   document.getElementById('abrir').hidden = false;
   aviso(''); estado('');
   if(V.pdf){ try { V.pdf.destroy(); } catch(e){} }
-  Object.assign(V, { pdf:null, bytes:null, cajas:[], meta:null, pre:null, preError:'' });
+  Object.assign(V, { pdf:null, bytes:null, cajas:[], meta:null, pre:null, preError:'', medida:null, geo:null });
+  pintarReglas();
   inp.click();
 }
 
@@ -199,7 +220,7 @@ async function abrirArchivo(file){
     V.bytes = new Uint8Array(buf);
     estado('Preparando la vista…');
     V.pdf = await pdfjsLib.getDocument({ data: V.bytes.slice(0) }).promise;   // copia: pdf.js se queda con el buffer que recibe
-    V.total = V.pdf.numPages; V.pag = 1;
+    V.total = V.pdf.numPages; V.pag = 1; V.medida = null;
     // .ai guardado sin contenido PDF: Illustrator deja una página con un texto que lo dice
     if(V.esAi && V.total === 1){
       try{
@@ -355,6 +376,17 @@ async function dibujar(ajustar){
     const base = page.getViewport({ scale: 1 });
     const anchoDisp = Math.max(120, wrap.clientWidth - 24), altoDisp = Math.max(120, wrap.clientHeight - 24);
     V.fit = Math.min(anchoDisp / base.width, altoDisp / base.height);
+    // geometría para las reglas: el 0 va en la esquina del corte (TrimBox si la hay), en puntos de la vista a escala 1
+    {
+      const c = V.cajas[V.pag - 1];
+      let ox = 0, oy = 0, fw = base.width, fh = base.height;
+      if(c){
+        const fin = difiere(c.trim, c.media) ? c.trim : c.media;
+        const p1 = base.convertToViewportPoint(fin.x, fin.y), p2 = base.convertToViewportPoint(fin.x + fin.w, fin.y + fin.h);
+        ox = Math.min(p1[0], p2[0]); oy = Math.min(p1[1], p2[1]); fw = Math.abs(p2[0] - p1[0]); fh = Math.abs(p2[1] - p1[1]);
+      }
+      V.geo = { w: base.width, h: base.height, ox, oy, fw: fw * MM, fh: fh * MM };
+    }
     if(ajustar) V.zoom = 1;
     const escala = V.fit * V.zoom;
     const vp = page.getViewport({ scale: escala });
@@ -376,6 +408,7 @@ async function dibujar(ajustar){
   } catch(e){
     if(!(e && e.name === 'RenderingCancelledException')) console.warn('No se pudo dibujar la página', e);
   } finally { cargando.style.display = 'none'; }
+  pintarReglas();
   document.getElementById('tZoom').textContent = Math.round(V.zoom * 100) + '%';
   document.getElementById('tPag').textContent = (V.esAi ? 'Mesa ' : 'Página ') + V.pag + ' de ' + V.total;
   document.getElementById('bAnt').disabled = V.pag <= 1;
@@ -383,7 +416,7 @@ async function dibujar(ajustar){
 }
 async function irPagina(d){
   const n = Math.min(V.total, Math.max(1, V.pag + d)); if(n === V.pag) return;
-  V.pag = n; await dibujar(true); pintarDatos();
+  V.pag = n; V.medida = null; await dibujar(true); pintarDatos();
 }
 // zoom manteniendo el mismo punto en el centro de la vista
 async function zoomA(nuevo, cx, cy){
@@ -421,13 +454,167 @@ document.getElementById('lienzoWrap').addEventListener('wheel', e => {
     e.preventDefault();
     p0.f = Math.min(12 / p0.z, Math.max(0.25 / p0.z, dist(e.touches) / p0.d));
     cv.style.transform = `scale(${p0.f})`;
+    pintarReglas();
   }, { passive:false });
   wrap.addEventListener('touchend', e => {
     if(!p0 || e.touches.length >= 2) return;
     const q = p0; p0 = null;
     cv.style.transform = '';
     if(Math.abs(q.f - 1) > 0.03) zoomA(q.z * q.f, q.cx, q.cy);
+    else pintarReglas();
   });
+})();
+
+/* ---------------- reglas y medir ----------------
+   Conde 2026-12-02: "pon reglas, la idea es tener al menos un aproximado de cuánto puede medir un objeto".
+   Reglas en cm con el 0 en la esquina del corte (como Illustrator con la mesa de trabajo); se repintan con el zoom, el desplazamiento
+   y el pellizco. "Medir": se arrastra un recuadro sobre el objeto y da ancho × alto. Todo se calcula con el tamaño real de la página,
+   así que la medida es tan precisa como el pulso: acercar la vista la hace más exacta. */
+// px de pantalla por mm y posición (en la ventana) del 0 de las reglas
+function geoPx(){
+  const cv = document.getElementById('lienzo');
+  if(!V.geo || !V.pdf) return null;
+  const r = cv.getBoundingClientRect();
+  if(!r.width) return null;
+  const pxPt = r.width / V.geo.w;
+  return { pxMm: pxPt / MM, x0: r.left + V.geo.ox * pxPt, y0: r.top + V.geo.oy * pxPt };
+}
+function pintarRegla(el, horiz, g){
+  const r = el.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  const W = Math.max(1, Math.round(r.width * dpr)), H = Math.max(1, Math.round(r.height * dpr));
+  if(el.width !== W || el.height !== H){ el.width = W; el.height = H; }
+  const ctx = el.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, r.width, r.height);
+  if(!g) return;
+  const largo = horiz ? r.width : r.height, grosor = horiz ? r.height : r.width;
+  const o = horiz ? g.x0 - r.left : g.y0 - r.top;                 // dónde cae el 0
+  const tam = horiz ? V.geo.fw : V.geo.fh;                          // largo de la página en mm
+  // fondo: la parte que corresponde a la página va en blanco
+  ctx.fillStyle = '#e2e8f0'; ctx.fillRect(0, 0, horiz ? largo : grosor, horiz ? grosor : largo);
+  const a = Math.max(0, o), b = Math.min(largo, o + tam * g.pxMm);
+  if(b > a){ ctx.fillStyle = '#fff'; if(horiz) ctx.fillRect(a, 0, b - a, grosor); else ctx.fillRect(0, a, grosor, b - a); }
+  // paso de los números: el menor que deje unos 45 px entre número y número
+  const PASOS = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000];
+  const paso = PASOS.find(p => p * g.pxMm >= 45) || 5000;
+  const sub = [paso / 10, paso / 5, paso / 2, paso].find(s => s * g.pxMm >= 5) || paso;
+  const cada = Math.round(paso / sub);
+  const k0 = Math.floor(-o / (sub * g.pxMm)) - 1, k1 = Math.ceil((largo - o) / (sub * g.pxMm)) + 1;
+  ctx.strokeStyle = '#475569'; ctx.fillStyle = '#334155'; ctx.lineWidth = 1;
+  ctx.font = '600 9.5px -apple-system,Segoe UI,Roboto,Arial,sans-serif';
+  ctx.beginPath();
+  for(let k = k0; k <= k1; k++){
+    const pos = Math.round(o + k * sub * g.pxMm) + 0.5;
+    if(pos < -1 || pos > largo + 1) continue;
+    const mayor = k % cada === 0, medio = !mayor && cada % 2 === 0 && k % (cada / 2) === 0;
+    const l = mayor ? grosor : medio ? grosor * 0.45 : grosor * 0.28;
+    if(horiz){ ctx.moveTo(pos, grosor); ctx.lineTo(pos, grosor - l); }
+    else { ctx.moveTo(grosor, pos); ctx.lineTo(grosor - l, pos); }
+    if(mayor){
+      const txt = (Math.round(k * sub) / 10).toLocaleString('es-CO', { maximumFractionDigits: 1 });
+      if(horiz) ctx.fillText(txt, pos + 3, 10);
+      else { ctx.save(); ctx.translate(10, pos + 3); ctx.rotate(-Math.PI / 2); ctx.textAlign = 'right'; ctx.fillText(txt, 0, 0); ctx.restore(); }
+    }
+  }
+  ctx.stroke();
+  // marca del puntero y del recuadro de medida
+  ctx.fillStyle = 'rgba(225,29,72,.22)';
+  if(V.medida){
+    const m = V.medida, p1 = o + Math.min(horiz ? m.ax : m.ay, horiz ? m.bx : m.by) * g.pxMm, p2 = o + Math.max(horiz ? m.ax : m.ay, horiz ? m.bx : m.by) * g.pxMm;
+    if(horiz) ctx.fillRect(p1, 0, p2 - p1, grosor); else ctx.fillRect(0, p1, grosor, p2 - p1);
+  }
+  if(V.cursor){
+    const p = Math.round(horiz ? V.cursor.x - r.left : V.cursor.y - r.top) + 0.5;
+    ctx.strokeStyle = '#e11d48'; ctx.beginPath();
+    if(horiz){ ctx.moveTo(p, 0); ctx.lineTo(p, grosor); } else { ctx.moveTo(0, p); ctx.lineTo(grosor, p); }
+    ctx.stroke();
+  }
+}
+let reglasPend = false;
+function pintarReglas(){
+  if(reglasPend) return;
+  reglasPend = true;
+  requestAnimationFrame(() => {
+    reglasPend = false;
+    if(document.getElementById('res').hidden) return;
+    const g = geoPx();
+    pintarRegla(document.getElementById('reglaH'), true, g);
+    pintarRegla(document.getElementById('reglaV'), false, g);
+    pintarMedida(g);
+  });
+}
+function txtCm(mm){ return (Math.round(mm) / 10).toLocaleString('es-CO', { minimumFractionDigits: 1, maximumFractionDigits: 1 }); }
+function pintarMedida(g){
+  const caja = document.getElementById('medidaCaja'), res = document.getElementById('medidaRes'), wrap = document.getElementById('lienzoWrap');
+  const m = V.medida;
+  if(!m || !g){
+    caja.hidden = true;
+    res.hidden = !V.midiendo;
+    if(V.midiendo) res.innerHTML = '<span>Arrastra sobre el objeto que quieres medir (de esquina a esquina).</span><button onclick="medirModo()">Terminar</button>';
+    return;
+  }
+  const w = Math.abs(m.bx - m.ax), h = Math.abs(m.by - m.ay);
+  const wr = wrap.getBoundingClientRect();
+  caja.style.left = (g.x0 + Math.min(m.ax, m.bx) * g.pxMm - wr.left + wrap.scrollLeft) + 'px';
+  caja.style.top = (g.y0 + Math.min(m.ay, m.by) * g.pxMm - wr.top + wrap.scrollTop) + 'px';
+  caja.style.width = (w * g.pxMm) + 'px'; caja.style.height = (h * g.pxMm) + 'px';
+  document.getElementById('medidaTxt').textContent = txtCm(w) + ' × ' + txtCm(h) + ' cm';
+  caja.hidden = false;
+  res.hidden = false;
+  res.innerHTML = `<span>📏 Ancho <b>${txtCm(w)} cm</b> × Alto <b>${txtCm(h)} cm</b> <small>(${Math.round(w)} × ${Math.round(h)} mm, aprox.)</small></span><button onclick="medirBorrar()">Borrar medida</button>`;
+}
+function medirModo(){
+  V.midiendo = !V.midiendo;
+  const b = document.getElementById('bMedir');
+  b.setAttribute('aria-pressed', V.midiendo ? 'true' : 'false');
+  document.getElementById('lienzoWrap').classList.toggle('midiendo', !!V.midiendo);
+  if(!V.midiendo) V.medida = null;
+  pintarReglas();
+}
+function medirBorrar(){ V.medida = null; pintarReglas(); }
+(function(){
+  const wrap = document.getElementById('lienzoWrap');
+  const activos = new Set();
+  let arrastre = null;
+  const aMm = (e, g) => ({ x: (e.clientX - g.x0) / g.pxMm, y: (e.clientY - g.y0) / g.pxMm });
+  wrap.addEventListener('scroll', pintarReglas, { passive: true });
+  wrap.addEventListener('pointerdown', e => {
+    activos.add(e.pointerId);
+    if(!V.midiendo) return;
+    if(activos.size > 1){                   // segundo dedo: es un pellizco, no una medida
+      if(arrastre){ V.medida = arrastre.antes; arrastre = null; pintarReglas(); }
+      return;
+    }
+    if(e.button > 0) return;
+    const g = geoPx(); if(!g) return;
+    e.preventDefault();
+    const p = aMm(e, g);
+    arrastre = { id: e.pointerId, antes: V.medida };
+    V.medida = { ax: p.x, ay: p.y, bx: p.x, by: p.y };
+    try { wrap.setPointerCapture(e.pointerId); } catch(err){}
+    pintarReglas();
+  });
+  wrap.addEventListener('pointermove', e => {
+    if(e.pointerType === 'mouse'){ V.cursor = { x: e.clientX, y: e.clientY }; pintarReglas(); }
+    if(!arrastre || e.pointerId !== arrastre.id) return;
+    const g = geoPx(); if(!g) return;
+    const p = aMm(e, g);
+    V.medida.bx = p.x; V.medida.by = p.y;
+    pintarReglas();
+  });
+  const fin = e => {
+    activos.delete(e.pointerId);
+    if(arrastre && e.pointerId === arrastre.id){
+      const g = geoPx();
+      // un toque sin arrastrar no borra la medida anterior
+      if(g && Math.abs(V.medida.bx - V.medida.ax) * g.pxMm < 4 && Math.abs(V.medida.by - V.medida.ay) * g.pxMm < 4) V.medida = arrastre.antes;
+      arrastre = null;
+      pintarReglas();
+    }
+  };
+  wrap.addEventListener('pointerup', fin);
+  wrap.addEventListener('pointercancel', fin);
+  wrap.addEventListener('pointerleave', e => { if(e.pointerType === 'mouse'){ V.cursor = null; pintarReglas(); } });
 })();
 
 /* ---------------- revisión del contenido (montajes_preflight.js) ---------------- */
