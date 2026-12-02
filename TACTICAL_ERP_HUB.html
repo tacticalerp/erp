@@ -464,6 +464,8 @@
         .kb-flechas .btn-action.kb-mini:hover { opacity:1; background:#e2e8f0; }
         .kb-ver-detalle { flex:1 1 auto; min-width:0; background:#ebf4ff; border:1px solid #bee3f8; color:var(--info); font-weight:700; font-size:0.72rem; border-radius:5px; padding:3px 6px; cursor:pointer; text-align:center; }
         .kb-ver-detalle:hover { background:#dbeafe; }
+        /* cantidad al inicio del título de la ficha (Conde 2026-12-02): pastilla oscura para que no se lea pegada a las fichas */
+        .kb-cant { display:inline-block; background:#1e3a5f; color:#fff; font-weight:800; border-radius:4px; padding:0 5px; margin-right:2px; line-height:1.35; }
         /* Celular / táctil: flechas más grandes para poder tocarlas, y el texto de la ficha cerrada un poco más
            grande ("solo un poco"). Los estilos inline de la ficha llevan !important para poder ganarles. */
         @media (max-width:768px), (hover:none) {
@@ -7933,6 +7935,15 @@
           if(m && Number(m[1].replace(/[.,]/g, '')) === c) return tit;
           return c.toLocaleString('es-CO') + ' ' + tit;
         }
+        /* Conde 2026-12-02: "1 300 fichas, 1 30 fichas confunde; cambia de color al 1, que es la cantidad de rompecabezas, o una variación
+           visual práctica sin anexar caracteres" -- al MOSTRAR, el primer número del título (si es la cantidad de la ficha) va en una
+           pastilla oscura: [1] 300 fichas. Solo en la tarjeta del Kanban; el texto guardado y las tareas no cambian. */
+        function kanbanResaltarCantidad(html, f){
+          const c = kanbanCantidadFicha(f || {});
+          if(!c || !html) return html;
+          return String(html).replace(/^((?:\s|<[^>]*>|\*)*)(\d[\d.,]*)/, (todo, antes, num) =>
+            Number(num.replace(/[.,]/g, '')) === c ? `${antes}<span class="kb-cant" title="Cantidad: ${c.toLocaleString('es-CO')}">${num}</span>` : todo);
+        }
         // fichas que salieron de la misma cotización (misma OT y cliente): "Producto 2 de 3"
         function kanbanParteDePedido(f){
           if(!f || !f.ot) return null;
@@ -8056,8 +8067,8 @@
           const tituloCorto = tituloTexto.length > 40 ? tituloTexto.slice(0,40).trim() + '…' : tituloTexto;
           const tituloEsLargo = tituloTexto.length > 40;
           const tituloHtml = tituloEsLargo
-            ? `<span class="t-corto">${cotTextoConNegrilla(tituloCorto)}</span><span class="t-largo">${kanbanTituloParrafosHtml(tituloTexto, 'kb-par')}</span> <span class="kanban-ver-mas">(ver más)</span>`
-            : cotTextoConNegrilla(tituloTexto);
+            ? `<span class="t-corto">${kanbanResaltarCantidad(cotTextoConNegrilla(tituloCorto), f)}</span><span class="t-largo">${kanbanResaltarCantidad(kanbanTituloParrafosHtml(tituloTexto, 'kb-par'), f)}</span> <span class="kanban-ver-mas">(ver más)</span>`
+            : kanbanResaltarCantidad(cotTextoConNegrilla(tituloTexto), f);
           const cabeceraHtml = `
             ${fotosLin.length>=2 ? kanbanCarruselInlineHtml(f, fotosLin) : fotoHtml}
             ${f.urgente?'<div style="font-size:0.85rem; font-weight:900; color:#fff; background:var(--peligro); padding:4px 8px; border-radius:4px; margin-bottom:5px; display:inline-block;">🚨 URGENTE</div>':''}
@@ -8080,7 +8091,7 @@
           const totalFotos = kanbanTotalFotos(f);
           const fotoCompactaHtml = fotosLin.length>=2 ? `<div style="position:relative; float:left; width:88px; height:88px; margin:0 8px 4px 0; cursor:zoom-in;" title="Toca para ver las ${fotosLin.length} fotos, cada una con su medida y fichas" onclick="event.stopPropagation(); kanbanAbrirCarrusel('${f.id}')"><img src="${fotosLin[Math.min(kanbanCarruselIdx[f.id]||0, fotosLin.length-1)].url}" alt="" onerror="kanbanFotoRota(this)" style="width:88px; height:88px; object-fit:cover; border-radius:6px; border:1px solid #e2e8f0; display:block;"><span class="kb-carr-badge">${Math.max(totalFotos, fotosLin.length)} fotos</span></div>` : primeraFoto ? `<div style="position:relative; float:left; width:88px; height:88px; margin:0 8px 4px 0;"><img src="${primeraFoto}" alt="" onerror="kanbanFotoRota(this)" title="${totalFotos > 1 ? 'Esta ficha tiene ' + totalFotos + ' fotos: ábrela (Ver detalle) para verlas todas' : 'Toca para ver completa'}" style="width:88px; height:88px; object-fit:cover; border-radius:6px; border:1px solid #e2e8f0; cursor:zoom-in; display:block;" onclick="event.stopPropagation(); tacticalAmpliarImagen('${primeraFoto}','${f.nombreCli}')">${totalFotos > 1 ? `<span class="kb-carr-badge">${totalFotos} fotos</span>` : ''}</div>` : '';
           // Conde 2026-09-18: "que el texto tenga unos 15 o 20 caracteres mas" -- subido de 26 a 45.
-          const tituloCortoCompacto = cotTextoConNegrilla(tituloTexto.length > 45 ? tituloTexto.slice(0,45).trim() + '…' : tituloTexto);
+          const tituloCortoCompacto = kanbanResaltarCantidad(cotTextoConNegrilla(tituloTexto.length > 45 ? tituloTexto.slice(0,45).trim() + '…' : tituloTexto), f);
           let dueCompactoHtml;
           if(f.columna === 'postventa'){
             dueCompactoHtml = `<span class="kanban-due kanban-due-ok" style="font-size:0.68rem; padding:1px 6px;"${f.fechaEntrega ? ` title="Fecha de entrega prevista: ${kanbanFormatearFecha(f.fechaEntrega)}"` : ''}>${ticon('check')}Entregado</span>`;
@@ -8104,7 +8115,7 @@
           const cabeceraCompactaHtml = `
             ${fotoCompactaHtml}
             ${f.urgente?'<div style="font-size:0.68rem; font-weight:900; color:#fff; background:var(--peligro); padding:2px 6px; border-radius:4px; margin-bottom:3px; display:inline-block;">🚨 URGENTE</div>':''}
-            <div class="kanban-card-title kb-tit-click ${kanbanTitulosAbiertos.has(f.id)?'kb-titulo-abierto':''}" style="font-size:0.85rem; margin-bottom:2px;" title="Toca para ver todo el texto del producto" onclick="event.stopPropagation(); kanbanToggleTitulo('${f.id}')">${dotsHtml}<span class="kb-tit-corto">${tituloCortoCompacto}</span><span class="kb-tit-par">${kanbanTituloParrafosHtml(tituloTexto)}</span></div>
+            <div class="kanban-card-title kb-tit-click ${kanbanTitulosAbiertos.has(f.id)?'kb-titulo-abierto':''}" style="font-size:0.85rem; margin-bottom:2px;" title="Toca para ver todo el texto del producto" onclick="event.stopPropagation(); kanbanToggleTitulo('${f.id}')">${dotsHtml}<span class="kb-tit-corto">${tituloCortoCompacto}</span><span class="kb-tit-par">${kanbanResaltarCantidad(kanbanTituloParrafosHtml(tituloTexto), f)}</span></div>
             ${productosCompactoHtml}
             ${(() => { const pp = kanbanParteDePedido(f); return pp ? `<div style="margin-bottom:3px;"><span style="font-size:0.68rem; font-weight:700; color:#1e3a5f; background:#dbeafe; border-radius:3px; padding:1px 6px;" title="Esta cotización se aprobó con ${pp.n} productos: cada uno tiene su propia ficha (misma OT ${f.ot})">Producto ${pp.i} de ${pp.n}</span></div>` : ''; })()}
             <div class="kanban-card-meta" style="margin-bottom:3px;">${ticon('user')}${kanbanClienteYComercialHtml(f)}</div>
