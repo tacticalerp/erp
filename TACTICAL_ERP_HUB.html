@@ -8180,7 +8180,12 @@
           return `<div class="kanban-card ${f.urgente?'urgente':''}" style="--kb-ac:${(KANBAN_COLUMNA_COLOR[f.columna]||{}).ac||'#4a5568'};" draggable="true" data-ficha-id="${f.id}" ondragstart="kanbanDragStart(event,'${f.id}')" ondragend="kanbanDragEnd(event)" ondragover="kanbanDragOverFicha(event)" ondragleave="kanbanDragLeaveFicha(event)" ondrop="kanbanDropSobreFicha(event,'${f.id}')" ontouchstart="kanbanTouchStart(event,'${f.id}')" ontouchmove="kanbanTouchMove(event)" ontouchend="kanbanTouchEnd(event)">
             <div style="cursor:pointer;" onclick="toggleExpandirFicha('${f.id}')" title="Mantén presionado y arrastra la tarjeta para mover de columna, o toca aquí para colapsar">
               ${cabeceraHtml}
-              <div style="font-size:0.72rem; color:var(--info); font-weight:bold;">▲ Ocultar detalle</div>
+              <!-- Conde 2026-12-02: "que Ocultar detalle sea igual en diseño a Ver detalle y esté en el costado derecho, para que el
+                   usuario identifique inmediatamente cómo ocultar el detalle" -- mismo botón (.kb-ver-detalle) que la ficha cerrada, a la
+                   derecha. Sin onclick propio: el clic lo recibe el contenedor de arriba (toggleExpandirFicha), así no se cierra dos veces. -->
+              <div style="display:flex; justify-content:flex-end; margin-top:4px;">
+                <button type="button" class="kb-ver-detalle" style="flex:0 0 auto; padding-left:14px; padding-right:14px;" ontouchstart="event.stopPropagation();">▲ Ocultar detalle</button>
+              </div>
             </div>
             ${checklist.length ? `<div class="kanban-checklist" style="margin-top:8px;">${checklistHtml}<div style="font-size:0.7rem; color:#64748b; margin-top:2px;">${hechos}/${checklist.length} completado</div></div>` : ''}
             <div class="kb-ico-fila">
