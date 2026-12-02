@@ -465,6 +465,8 @@
         .kb-ver-detalle { flex:1 1 auto; min-width:0; background:#ebf4ff; border:1px solid #bee3f8; color:var(--info); font-weight:700; font-size:0.72rem; border-radius:5px; padding:3px 6px; cursor:pointer; text-align:center; }
         .kb-ver-detalle:hover { background:#dbeafe; }
         /* cantidad al inicio del título de la ficha (Conde 2026-12-02): pastilla oscura para que no se lea pegada a las fichas */
+        .kb-formas { display:flex; flex-wrap:wrap; gap:4px; margin:1px 0 3px; }
+        .kb-forma { display:inline-flex; align-items:center; gap:3px; font-size:0.7rem; font-weight:800; border-radius:999px; padding:1px 8px 1px 6px; white-space:nowrap; }
         .kb-cant { display:inline-block; background:#1e3a5f; color:#fff; font-weight:800; border-radius:4px; padding:0 5px; margin-right:2px; line-height:1.35; }
         /* Celular / táctil: flechas más grandes para poder tocarlas, y el texto de la ficha cerrada un poco más
            grande ("solo un poco"). Los estilos inline de la ficha llevan !important para poder ganarles. */
@@ -7925,7 +7927,8 @@
           if(ls.length === 1) return Number(ls[0].cantidad) || Number(f.cantidad) || null;
           if(!ls.length) return Number(f.cantidad) || null;
           const cs = [...new Set(ls.map(l => Number(l.cantidad) || 0))];
-          return (cs.length === 1 && cs[0]) ? cs[0] : null;
+          // varios productos de 1 unidad cada uno (ej. "2 rompecabezas (2 unidades)"): un "1" adelante se leería como el total
+          return (cs.length === 1 && cs[0] > 1) ? cs[0] : null;
         }
         function kanbanTituloConCantidad(f){
           const tit = kanbanSinPrecios(String((f && f.titulo) || '')).trim();
@@ -7943,6 +7946,48 @@
           if(!c || !html) return html;
           return String(html).replace(/^((?:\s|<[^>]*>|\*)*)(\d[\d.,]*)/, (todo, antes, num) =>
             Number(num.replace(/[.,]/g, '')) === c ? `${antes}<span class="kb-cant" title="Cantidad: ${c.toLocaleString('es-CO')}">${num}</span>` : todo);
+        }
+        /* Conde 2026-12-02: "en la ficha del Kanban es necesario que se aclare si el rompecabezas es portarretrato, circular, corazón;
+           sin esa aclaración se puede confundir el encargado" -- el título solo decía la forma si NO era rectangular (y en pedidos de
+           varios rompecabezas o del bot, a veces nunca). Ahora cada ficha de rompecabezas lleva, bajo el título, una etiqueta de color
+           por forma (Rectangular / Portarretrato / Corazón / Círculo / Troquel), con su figura. Se deduce al mostrar, del texto de cada
+           producto ("1x Láser - Corazón 32x24cm (90f)") o del título; un láser sin forma escrita es Rectangular. */
+        const KANBAN_FORMAS = {
+          rectangular:   { txt:'Rectangular',   c:'#2c5282', bg:'#bee3f8', svg:'<rect x="3" y="6" width="18" height="12" rx="1"/>' },
+          portarretrato: { txt:'Portarretrato', c:'#975a16', bg:'#fefcbf', svg:'<rect x="3" y="4" width="18" height="16" rx="1"/><rect x="7" y="8" width="10" height="8"/>' },
+          corazon:       { txt:'Corazón',       c:'#b83280', bg:'#fed7e2', svg:'<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>' },
+          circulo:       { txt:'Círculo',       c:'#6b46c1', bg:'#e9d8fd', svg:'<circle cx="12" cy="12" r="8"/>' },
+          troquel:       { txt:'Troquel',       c:'#4a5568', bg:'#e2e8f0', svg:'<rect x="3" y="6" width="18" height="12" rx="1" stroke-dasharray="3 2"/>' },
+        };
+        function kanbanFormaDeTexto(t){
+          // la frase del cliente (bot: FRASE «...») puede decir "corazón" y no es la forma
+          const s = String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/frase\s*«[^»]*»/g, '');
+          if(/porta\s*-?\s*r?retrato/.test(s)) return 'portarretrato';
+          if(/corazon/.test(s)) return 'corazon';
+          if(/circul/.test(s)) return 'circulo';
+          if(/troquel/.test(s)) return 'troquel';
+          if(/rectangular/.test(s)) return 'rectangular';
+          // "1x Láser 32x24cm (30f)" (línea de Montajes sin forma escrita) = rectangular. Otros textos con "Láser" sin forma (ej. pedido
+          // del bot con varios tamaños, que no guardó la forma) quedan sin etiqueta: mejor nada que una forma equivocada.
+          if(/^\s*\d+x\s*laser\s+[\d.,]+x[\d.,]+\s*cm/.test(s)) return 'rectangular';
+          return null;
+        }
+        function kanbanFormasRompecabezas(f){
+          const lineas = (f.lineas || []).filter(l => l.linea === 'rompecabezas' || /rompecabezas|\(\d+f\)/i.test(l.desc || ''));
+          const esRompe = lineas.length || f.origen === 'b2c' || f.origen === 'bot_whatsapp';
+          if(!esRompe) return [];
+          const formas = [];
+          lineas.forEach(l => { const k = kanbanFormaDeTexto(l.desc); if(k && !formas.includes(k)) formas.push(k); });
+          // "Corazón + Portarretrato" (corazón con marco) y textos que nombran 2 formas: se respeta lo que diga el título si es más preciso
+          const kt = kanbanFormaDeTexto(f.titulo);
+          if(!formas.length && kt) formas.push(kt);
+          if(formas.length === 1 && formas[0] === 'rectangular' && kt && kt !== 'rectangular' && kt !== 'troquel') formas[0] = kt;
+          return formas;
+        }
+        function kanbanFormasHtml(f){
+          const formas = kanbanFormasRompecabezas(f);
+          if(!formas.length) return '';
+          return `<div class="kb-formas">${formas.map(k => { const v = KANBAN_FORMAS[k]; return `<span class="kb-forma" style="color:${v.c}; background:${v.bg};" title="Forma del rompecabezas: ${v.txt}"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round">${v.svg}</svg>${v.txt}</span>`; }).join('')}</div>`;
         }
         // fichas que salieron de la misma cotización (misma OT y cliente): "Producto 2 de 3"
         function kanbanParteDePedido(f){
@@ -8074,6 +8119,7 @@
             ${f.urgente?'<div style="font-size:0.85rem; font-weight:900; color:#fff; background:var(--peligro); padding:4px 8px; border-radius:4px; margin-bottom:5px; display:inline-block;">🚨 URGENTE</div>':''}
             <div style="font-size:0.68rem; text-transform:uppercase; letter-spacing:0.03em; color:#64748b; font-weight:bold;">${dotsHtml}${ticon('fileText')}Descripción</div>
             <div class="kanban-card-title" ${tituloEsLargo?'onclick="event.stopPropagation(); this.classList.toggle(\'expandido\')"':''}>${tituloHtml}</div>
+            ${kanbanFormasHtml(f)}
             <div class="kanban-card-meta kb-sel">${ticon('user')}${kanbanClienteYComercialHtml(f)}${f.ot?` — <span class="kb-sel kb-sel-ot" title="Un clic selecciona la OT completa para copiarla (Ctrl+C)">${f.ot}</span>`:''}${f.origen==='manual'?' — Servicio Express':''}</div>
             ${f.entrega?`<div class="kanban-card-meta">${ticon('truck')}Entrega: ${f.entrega}</div>`:''}
             ${f.responsable?`<div class="kanban-card-meta">${ticon('fileText')}Notas: ${f.responsable}</div>`:''}
@@ -8116,6 +8162,7 @@
             ${fotoCompactaHtml}
             ${f.urgente?'<div style="font-size:0.68rem; font-weight:900; color:#fff; background:var(--peligro); padding:2px 6px; border-radius:4px; margin-bottom:3px; display:inline-block;">🚨 URGENTE</div>':''}
             <div class="kanban-card-title kb-tit-click ${kanbanTitulosAbiertos.has(f.id)?'kb-titulo-abierto':''}" style="font-size:0.85rem; margin-bottom:2px;" title="Toca para ver todo el texto del producto" onclick="event.stopPropagation(); kanbanToggleTitulo('${f.id}')">${dotsHtml}<span class="kb-tit-corto">${tituloCortoCompacto}</span><span class="kb-tit-par">${kanbanResaltarCantidad(kanbanTituloParrafosHtml(tituloTexto), f)}</span></div>
+            ${kanbanFormasHtml(f)}
             ${productosCompactoHtml}
             ${(() => { const pp = kanbanParteDePedido(f); return pp ? `<div style="margin-bottom:3px;"><span style="font-size:0.68rem; font-weight:700; color:#1e3a5f; background:#dbeafe; border-radius:3px; padding:1px 6px;" title="Esta cotización se aprobó con ${pp.n} productos: cada uno tiene su propia ficha (misma OT ${f.ot})">Producto ${pp.i} de ${pp.n}</span></div>` : ''; })()}
             <div class="kanban-card-meta" style="margin-bottom:3px;">${ticon('user')}${kanbanClienteYComercialHtml(f)}</div>
