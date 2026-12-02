@@ -3916,9 +3916,10 @@
             // Conde 2026-11-30: "Diseño no puede colocar tareas nuevas, las que coloca no quedan" -- en celular la fila nueva nacía
             // cerrada: el primer toque solo la abría y lo que se escribía no llegaba al campo. Ahora la fila nueva (botón "+ Añadir")
             // nace abierta y con el cursor listo para escribir.
+            // Conde 2026-12-02: "al crear una nueva tarea no quiero que se expanda lo demás, solo la primera línea; que se abra solo
+            // con la flecha" -- la fila nueva queda CERRADA (solo el campo de la tarea) pero con el cursor puesto. El campo vacío sí
+            // recibe toques en celular (el CSS solo lo bloquea cuando ya tiene texto), así que lo escrito no se pierde.
             if(!id){
-              tr.classList.add('tarea-expandida');
-              const tg = tr.querySelector('.task-toggle'); if(tg) tg.textContent = '▼';
               const inp = tr.querySelector('.task-desc');
               // foco en el mismo toque (iPhone solo abre el teclado si el foco ocurre dentro del toque, no después)
               if(inp){ try { inp.focus(); inp.scrollIntoView({ block:'center' }); } catch(e){} }
