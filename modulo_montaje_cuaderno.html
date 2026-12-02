@@ -1902,10 +1902,71 @@ function cambiarModoSinReset(){
 }
 
 /* ======================= NUBE (1 mes) ======================= */
+/* Conde 2026-12-02: la ficha del Kanban muestra el montaje de su OT (botón «Montaje» y etiqueta «Montaje listo»). Si la OT tiene
+   VARIOS productos (una ficha por producto, misma OT), aquí se pregunta a cuál pertenece este montaje para que cada ficha muestre
+   el suyo; se guarda en montajes_cuaderno.ficha_id (supabase/migracion_montajes_ficha_id.sql). Con un solo producto no se pregunta. */
+async function fichasKanbanDeLaOT(ot){
+  try{
+    const { data, error } = await tacticalSupabase.from('kanban_fichas').select('id, titulo, origen, created_at').ilike('ot', String(ot).trim()).order('created_at');
+    if(error || !data) return [];
+    return data.filter(f => f.origen !== 'b2c');
+  } catch(e){ return []; }
+}
+function elegirProductoMontaje(fichas){
+  return new Promise(resolver => {
+    const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    // Mismo criterio que kanbanSinPrecios del Hub (en el Kanban nunca va precio): los títulos de las fichas pueden traer el valor escrito.
+    const limpio = t => {
+      let s = String(t == null ? '' : t);
+      if(/\$|\bIVA\b|\bTRM\b|\bUSD\b|\bCOP\b/i.test(s)){
+        s = s.replace(/\(\s*cotizado en[^)]*\)/gi, '')
+             .replace(/\b(precio|valor|vr\.?|total|costo|subtotal)(\s+(unitario|total|c\/u|por unidad))?\s*:?\s*(?=(US)?\$)/gi, '')
+             .replace(/(US)?\$\s?\d[\d.,]*(\s*(USD|COP|pesos))?(\s*(c\/u|cada un[oa]|\/u(nd)?\.?|por unidad))?/gi, '')
+             .replace(/\bTRM\b\s*:?\s*[\d.,]*/gi, '')
+             .replace(/\b\d[\d.,]*\s*(USD|COP)\b/gi, '')
+             .replace(/\b(sin|m[aá]s|incluye|incluido|incluído)\s+(el\s+)?IVA\b|\bIVA\s+(incluido|incluído)\b|\+\s*IVA\b/gi, '')
+             .replace(/\(\s*[,;:—–-]?\s*\)/g, '')
+             .replace(/\s+([,.;:])/g, '$1')
+             .replace(/([,;:—–-])(\s*[,;:—–-])+/g, '$1')
+             .replace(/[\s,;:—–-]+$/g, '');
+      }
+      return s.replace(/\s{2,}/g, ' ').trim().slice(0, 90);
+    };
+    const ov = document.createElement('div');
+    ov.style.cssText = 'position:fixed; inset:0; background:rgba(0,0,0,.6); z-index:100000; display:flex; align-items:center; justify-content:center; padding:16px;';
+    ov.innerHTML = `<div style="background:#fff; color:#1a202c; border-radius:10px; max-width:540px; width:100%; max-height:90vh; overflow:auto; padding:18px; font-size:14px;">
+      <div style="font-weight:800; font-size:16px; margin-bottom:6px;">Esta OT tiene ${fichas.length} productos</div>
+      <div style="color:#4a5568; margin-bottom:10px;">¿A cuál pertenece este montaje? Así cada ficha del Kanban muestra el suyo.</div>
+      <label style="display:block; padding:6px 0; cursor:pointer;"><input type="radio" name="mProd" value="" checked> <b>Toda la OT</b> (se ve en las fichas de todos los productos)</label>
+      ${fichas.map((f, i) => `<label style="display:block; padding:6px 0; cursor:pointer;"><input type="radio" name="mProd" value="${esc(f.id)}"> <b>Producto ${i + 1}:</b> ${esc(limpio(f.titulo))}</label>`).join('')}
+      <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:14px;">
+        <button type="button" id="mpCancelar" style="padding:8px 14px; border:1px solid #cbd5e0; background:#fff; border-radius:6px; cursor:pointer;">Cancelar</button>
+        <button type="button" id="mpOk" style="padding:8px 14px; border:none; background:#1a7d3f; color:#fff; font-weight:700; border-radius:6px; cursor:pointer;">Guardar montaje</button>
+      </div></div>`;
+    document.body.appendChild(ov);
+    const cerrar = r => { ov.remove(); resolver(r); };
+    ov.querySelector('#mpCancelar').onclick = () => cerrar({ cancelar: true });
+    ov.querySelector('#mpOk').onclick = () => {
+      const v = (ov.querySelector('input[name="mProd"]:checked') || {}).value || '';
+      const i = v ? fichas.findIndex(f => f.id === v) : -1;
+      cerrar({ cancelar: false, fichaId: v || null, rotulo: i >= 0 ? 'producto ' + (i + 1) : '' });
+    };
+  });
+}
 async function guardarNube(){
   const msg = document.getElementById('msgGuardar');
   if(!S.ot && !confirm('No hay OT escrita. ¿Guardar de todas formas como "sin OT"?')) return;
   if(!confirmarFaltantes()) return;
+  let fichaId = null, rotuloProducto = '';
+  if(S.ot){
+    msg.style.color = '#1e3a5f'; msg.textContent = 'Buscando los productos de la OT…';
+    const fichas = await fichasKanbanDeLaOT(S.ot);
+    if(fichas.length > 1){
+      const el = await elegirProductoMontaje(fichas);
+      if(el.cancelar){ msg.textContent = ''; return; }
+      fichaId = el.fichaId; rotuloProducto = el.rotulo;
+    }
+  }
   msg.style.color = '#1e3a5f'; msg.textContent = 'Guardando…';
   try{
     dibujarMontaje();
@@ -1919,15 +1980,17 @@ async function guardarNube(){
     const fila = { ot:S.ot||null, cliente:S.cliente||null, descripcion: S.modo==='calendario' ? `Calendario ${fmtCm(S.alto)} x ${fmtCm(S.ancho)} cm · ${S.calHojas} hoja(s) · base ${fmtCm(calBase().h)} x ${fmtCm(calBase().w)} cm` : S.modo==='general' ? `${S.piezas.length} pieza(s) · ${S.slots.length} cuadros` : (()=>{ const ra = calcularAnillado(); return `${S.alto} x ${S.ancho} cm · ${S.slots.length} cuadros` + (S.anilPos!=='ninguno' && ra.elegido ? ` · anillo ${ra.elegido} mm, ${ra.tirasTotal} tiras de ${ra.loops} loops` : ''); })(),
       ruta_pdf: base+'.pdf', ruta_jpg: base+'.jpg', url_pdf: bucket.getPublicUrl(base+'.pdf').data.publicUrl, url_jpg: bucket.getPublicUrl(base+'.jpg').data.publicUrl,
       creado_por: (window.tacticalUsuarioPerfil && (window.tacticalUsuarioPerfil.nombre||window.tacticalUsuarioPerfil.email)) || null };
+    if(fichaId) fila.ficha_id = fichaId;
     const { error } = await tacticalSupabase.from('montajes_cuaderno').insert(fila);
     if(error){ await bucket.remove([base+'.pdf', base+'.jpg']); throw error; }
     S.ultimaUrlPdf = fila.url_pdf;
-    msg.style.color = '#1a7d3f'; msg.textContent = 'Guardado en la nube. Se borra solo a los '+DIAS_RETENCION+' días.';
+    msg.style.color = '#1a7d3f'; msg.textContent = 'Guardado en la nube' + (rotuloProducto ? ' para el ' + rotuloProducto + ' de la OT' : '') + '. Se borra solo a los '+DIAS_RETENCION+' días.';
     cargarGuardados();
   } catch(e){
     console.error(e);
     msg.style.color = '#b91c1c';
-    msg.textContent = /montajes_cuaderno/.test(String(e.message||e)) ? 'Falta crear la tabla: correr supabase/migracion_montajes_cuaderno.sql' : 'No se pudo guardar: '+(e.message||e);
+    const txt = String(e.message||e);
+    msg.textContent = /ficha_id/.test(txt) ? 'Falta una columna: correr supabase/migracion_montajes_ficha_id.sql en Supabase' : /montajes_cuaderno/.test(txt) ? 'Falta crear la tabla: correr supabase/migracion_montajes_cuaderno.sql' : 'No se pudo guardar: '+(e.message||e);
   }
 }
 async function limpiarVencidos(){

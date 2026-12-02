@@ -953,6 +953,20 @@
                     <div class="card-footer">Ingresar al Módulo ➔</div>
                 </div>
 
+                <!-- COSTEO DE IMPRESIÓN (Conde 2026-11-30) -- Ricoh Pro C5100S vs litografía. Herramienta independiente; mide la tinta con un programa local (carpeta costeo_impresion). Costos internos: solo administrador y producción.
+                     Conde 2026-12-02: TARJETA OCULTA (comentada) hasta desplegar el servicio de cálculo en la nube (Railway) y poner COSTEO_API_URL en modulo_costeo_impresion.html. Para activarla, quitar el comentario que envuelve la tarjeta (empieza en la línea siguiente y termina justo después del cierre de la tarjeta). -->
+                <!-- TARJETA OCULTA
+                <div class="hub-card active-card" data-roles="administrador,produccion" onclick="location.href='modulo_costeo_impresion.html'">
+                    <div>
+                        <div class="card-header">
+                            <h3 class="card-title"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px; flex-shrink:0; margin-right:4px;"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>Costeo de Impresión</h3>
+                            <span class="badge badge-active">Nuevo</span>
+                        </div>
+                    </div>
+                    <div class="card-footer">Ingresar al Módulo ➔</div>
+                </div>
+                -->
+
                 <!-- MÓDULO 7: REPROCESOS (Conde 2026-08-28: "que quede después de Radar de Negocio") -->
                 <div class="hub-card active-card" onclick="showView('reprocesos')">
                     <div>
@@ -7997,6 +8011,86 @@
           hermanas.sort((a, b) => new Date(a.fechaCreacion || 0) - new Date(b.fechaCreacion || 0));
           return { i: hermanas.indexOf(f) + 1, n: hermanas.length };
         }
+        /* Conde 2026-12-02: "que la ficha tenga un link al montaje hecho en Montajes y Sherpas, para ver el orden de insertos, el lugar
+           del anillado y demás detalles". La llave es la OT: modulo_montaje_cuaderno.html guarda cada montaje en montajes_cuaderno con su OT
+           y, si la OT tiene varios productos, con el id de la ficha del producto (ficha_id; ver supabase/migracion_montajes_ficha_id.sql).
+           NO se crea ningún enlace al crear la ficha (el montaje casi siempre se hace después): la ficha BUSCA el montaje de su OT cuando
+           se muestra. Los montajes viven máximo 30 días (se borran solos, Conde 2026-12-02: no hace falta más). Consulta liviana (7 columnas,
+           máx. 300 filas), solo con el Kanban abierto, como mucho cada 5 min y al abrir el panel del montaje (cuidado con el egress). */
+        const KANBAN_MONTAJE_DIAS = 30;
+        let kanbanMontajes = [], kanbanMontajesCargadoEn = 0, kanbanMontajesCargando = false, kanbanMontajesDisponible = true;
+        function kanbanMontOt(ot){ return String(ot || '').trim().toUpperCase(); }
+        function kanbanMontEsc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+        async function kanbanMontajesAsegurar(forzar){
+          if(!kanbanMontajesDisponible || kanbanMontajesCargando) return;
+          if(!forzar && (!kanbanVistaActiva() || (Date.now() - kanbanMontajesCargadoEn) < 5 * 60000)) return;
+          kanbanMontajesCargando = true;
+          try{
+            let r = null;
+            // Si el SQL del producto (ficha_id) aún no se corrió, se reintenta sin esa columna.
+            for(const cols of ['id, ot, ficha_id, descripcion, url_pdf, url_jpg, created_at', 'id, ot, descripcion, url_pdf, url_jpg, created_at']){
+              r = await tacticalSupabase.from('montajes_cuaderno').select(cols).order('created_at', { ascending: false }).limit(300);
+              if(!r.error || !/ficha_id/.test(r.error.message || '')) break;
+            }
+            kanbanMontajesCargadoEn = Date.now();
+            if(r.error){ if(/does not exist|relation|schema cache/i.test(r.error.message || '')) kanbanMontajesDisponible = false; return; }
+            const antes = kanbanMontajes.map(m => m.id).join(','), ahora = r.data.map(m => m.id).join(',');
+            kanbanMontajes = r.data;
+            if(antes !== ahora && !kanbanOcupado()) renderKanban();
+          } catch(e){ console.warn('No se pudieron consultar los montajes:', e); }
+          finally { kanbanMontajesCargando = false; }
+        }
+        // Montajes de una ficha: los de su OT que no son de un producto concreto, más los de ESTE producto.
+        function kanbanMontajesDeFicha(f){
+          if(!f || !f.ot) return [];
+          const k = kanbanMontOt(f.ot);
+          return kanbanMontajes.filter(m => kanbanMontOt(m.ot) === k && (!m.ficha_id || m.ficha_id === f.id));
+        }
+        function kanbanMontajeTagHtml(f){
+          if(!f || f.origen === 'b2c') return '';
+          const n = kanbanMontajesDeFicha(f).length; if(!n) return '';
+          return `<div style="margin-bottom:3px;"><span style="font-size:0.68rem; font-weight:700; color:#276749; background:#c6f6d5; border-radius:3px; padding:1px 6px; cursor:pointer; display:inline-block;" title="Ya hay un montaje guardado para esta OT: toca para ver el orden de insertos, el anillado y demás" onclick="event.stopPropagation(); kanbanMontajeAbrir('${f.id}')" ontouchstart="event.stopPropagation();">${ticon('notebook',{size:11})}Montaje listo${n > 1 ? ' (' + n + ')' : ''}</span></div>`;
+        }
+        function kanbanMontajeVerImagen(id){
+          const m = kanbanMontajes.find(x => x.id === id); if(!m || !m.url_jpg) return;
+          tacticalAmpliarImagen(m.url_jpg, kanbanSinPrecios((m.ot || '') + (m.descripcion ? ' — ' + m.descripcion : '')));
+        }
+        async function kanbanMontajeAbrir(fichaId){
+          const f = db_kanban.find(x => x.id === fichaId); if(!f) return;
+          const prev = document.getElementById('kb-montaje-modal'); if(prev) prev.remove();
+          const ov = document.createElement('div'); ov.id = 'kb-montaje-modal';
+          ov.style.cssText = 'position:fixed; inset:0; background:rgba(26,32,44,0.7); z-index:100000; display:flex; align-items:center; justify-content:center; padding:16px;';
+          ov.onclick = () => ov.remove();
+          ov.innerHTML = '<div style="background:#fff; border-radius:10px; max-width:560px; width:100%; max-height:88vh; overflow:auto; padding:18px; box-shadow:0 12px 40px rgba(0,0,0,.45);" onclick="event.stopPropagation();"><div id="kb-montaje-cuerpo" style="font-size:0.9rem;">Buscando el montaje…</div></div>';
+          document.body.appendChild(ov);
+          await kanbanMontajesAsegurar(true);
+          const cuerpo = document.getElementById('kb-montaje-cuerpo'); if(!cuerpo) return;
+          const lista = kanbanMontajesDeFicha(f);
+          const variosProductos = !!kanbanParteDePedido(f);
+          const cerrar = '<div style="text-align:right; margin-top:12px;"><button type="button" class="btn-action" onclick="document.getElementById(\'kb-montaje-modal\').remove()">Cerrar</button></div>';
+          const titulo = `<div style="font-weight:800; font-size:1.02rem; margin-bottom:4px;">${ticon('notebook')}Montaje — ${kanbanMontEsc(f.ot || '')}</div><div style="font-size:0.8rem; color:#64748b; margin-bottom:10px;">${kanbanMontEsc(f.nombreCli || '')}</div>`;
+          if(!kanbanMontajesDisponible){
+            cuerpo.innerHTML = titulo + '<div style="color:#b91c1c;">Todavía no está creada la tabla de montajes (supabase/migracion_montajes_cuaderno.sql).</div>' + cerrar; return;
+          }
+          if(!lista.length){
+            cuerpo.innerHTML = titulo + `<div style="background:#fff3cd; border:1px solid #f0d98c; color:#7a5b00; border-radius:6px; padding:10px 12px;">Todavía no hay un montaje guardado para la OT <b>${kanbanMontEsc(f.ot || '(sin OT)')}</b>. Se guarda desde <b>Montajes y Sherpas</b>, escribiendo esta misma OT y pulsando «Guardar en la nube». Los montajes se borran solos a los ${KANBAN_MONTAJE_DIAS} días.</div>` + cerrar; return;   // sin enlace a otras herramientas: en el Kanban no hay precios ni vínculos hacia ellos (Conde 2026-12-02)
+          }
+          const filas = lista.map(m => {
+            const creado = new Date(m.created_at);
+            const vence = new Date(creado.getTime() + KANBAN_MONTAJE_DIAS * 86400000);
+            const ambito = variosProductos ? (m.ficha_id ? 'De este producto' : 'De toda la OT') : '';
+            return `<div style="border:1px solid #e2e8f0; border-radius:8px; padding:10px 12px; margin-bottom:8px;">
+              <div style="font-size:0.78rem; color:#64748b;">${creado.toLocaleString('es-CO', {dateStyle:'medium', timeStyle:'short'})}${ambito ? ` · <b style="color:#1e3a5f;">${ambito}</b>` : ''}</div>
+              <div style="margin:4px 0 8px;">${kanbanMontEsc(kanbanSinPrecios(m.descripcion || 'Sin descripción'))}</div>
+              <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                <a href="${kanbanMontEsc(m.url_pdf)}" target="_blank" rel="noopener" class="btn-action" style="text-decoration:none; background:#1e3a5f; color:#fff;">Abrir PDF</a>
+                ${m.url_jpg ? `<button type="button" class="btn-action" onclick="kanbanMontajeVerImagen('${m.id}')">Ver imagen</button>` : ''}
+                <span style="font-size:0.72rem; color:#94a3b8;">Se borra solo el ${vence.toLocaleDateString('es-CO')}</span>
+              </div>
+            </div>`;
+          }).join('');
+          cuerpo.innerHTML = titulo + `<div style="font-size:0.8rem; color:#4a5568; margin-bottom:8px;">Aquí se ve el orden de los insertos, el lugar del anillado y los demás datos del montaje.${lista.length > 1 ? ' El más reciente va primero.' : ''}</div>` + filas + cerrar;
+        }
         // todas las fotos distintas de la ficha (las de cada producto + las de "Imágenes de referencia")
         function kanbanTotalFotos(f){
           const urls = new Set();
@@ -8124,6 +8218,7 @@
             ${f.entrega?`<div class="kanban-card-meta">${ticon('truck')}Entrega: ${f.entrega}</div>`:''}
             ${f.responsable?`<div class="kanban-card-meta">${ticon('fileText')}Notas: ${f.responsable}</div>`:''}
             ${aprobacionHtml}
+            ${kanbanMontajeTagHtml(f)}
             ${dueHtml}
             <div style="clear:both;"></div>`;
           // Conde 2026-08-23: "asi funcionaba trello... quiero que se simplifique la informacion
@@ -8165,6 +8260,7 @@
             ${kanbanFormasHtml(f)}
             ${productosCompactoHtml}
             ${(() => { const pp = kanbanParteDePedido(f); return pp ? `<div style="margin-bottom:3px;"><span style="font-size:0.68rem; font-weight:700; color:#1e3a5f; background:#dbeafe; border-radius:3px; padding:1px 6px;" title="Esta cotización se aprobó con ${pp.n} productos: cada uno tiene su propia ficha (misma OT ${f.ot})">Producto ${pp.i} de ${pp.n}</span></div>` : ''; })()}
+            ${kanbanMontajeTagHtml(f)}
             <div class="kanban-card-meta" style="margin-bottom:3px;">${ticon('user')}${kanbanClienteYComercialHtml(f)}</div>
             ${dueCompactoHtml}
             <div style="clear:both;"></div>`;
@@ -8249,6 +8345,7 @@
             <div class="kb-ico-fila">
               ${f.origen==='b2c' ? plotterBotonHtml(f) : ''}
               ${f.origen!=='b2c' ? `<button type="button" class="kb-ico kb-ico-azul kb-tip-izq" data-tip="Ver Orden de Producción" aria-label="Ver Orden de Producción" onclick="verOrdenProduccionFicha('${f.id}')">${ticon('factory',{noMargin:true,size:15})}<span class="kb-ico-txt">OP</span></button>` : ''}
+              ${(f.origen!=='b2c' && f.ot) ? `<button type="button" class="kb-ico kb-ico-azul kb-tip-izq" data-tip="Ver montaje (insertos, anillado)" aria-label="Ver montaje" onclick="kanbanMontajeAbrir('${f.id}')">${ticon('notebook',{noMargin:true,size:15})}<span class="kb-ico-txt">Montaje</span></button>` : ''}
               ${(f.columna==='diseno' && !f.disenoAprobado) ? `<button type="button" class="kb-ico kb-ico-verde kb-tip-izq" ${f.disenoAprobado?'disabled':''} data-tip="${f.disenoAprobado?'Diseño aprobado':'Marcar diseño aprobado'}" aria-label="Diseño aprobado" onclick="marcarDisenoAprobado('${f.id}')">${f.disenoAprobado?ticon('check',{noMargin:true,size:15}):ticon('palette',{noMargin:true,size:15})}<span class="kb-ico-txt">Diseño</span></button>` : ''}
               <button type="button" class="kb-ico kb-ico-ambar kb-tip-izq" data-tip="${editando?'Cerrar edición':'Editar datos / fecha de entrega'}" aria-label="Editar datos / fecha de entrega" onclick="toggleEditarFicha('${f.id}')">${editando?ticon('x',{noMargin:true,size:15}):ticon('edit',{noMargin:true,size:15})}<span class="kb-ico-txt">${editando?'Cerrar':'Editar'}</span></button>
               <button type="button" class="kb-ico ${f.urgente?'kb-ico-rojo-oscuro':'kb-ico-rojo'} kb-tip-der" data-tip="${f.urgente?'Quitar urgente':'Marcar urgente'}" aria-label="Marcar urgente" onclick="toggleUrgente('${f.id}')">${f.urgente?ticon('x',{noMargin:true,size:15}):ticon('alert',{noMargin:true,size:15})}<span class="kb-ico-txt">${f.urgente?'Quitar':'Urgente'}</span></button>
@@ -8433,6 +8530,7 @@
 
         function renderKanban(){
           try { kanbanPintarAvisoSeparar(); } catch(e){}
+          try { kanbanMontajesAsegurar(false); } catch(e){}   // montajes de Cuadernos por OT (etiqueta «Montaje listo» y botón Montaje)
           // db_kanban ahora vive en memoria, cargado de Supabase al iniciar sesión y actualizado
           // en cada cambio local -- ya no se relee de localStorage aquí (2026-08-18).
           // Conde 2026-08-22: comentario viejo corregido -- modulo_montajes_rompecabezas.html (B2C)
