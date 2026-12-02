@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tactical — Visor de archivos</title>
+<style>
+  /* Conde 2026-12-02: "una herramienta donde abra al menos para visualizar y tener información como medidas, modelo de color y demás de
+     un archivo de Illustrator, que se pueda usar incluso en celular" + "que la vean todos, sin guardar informe, y que también funcione
+     con PDF". Todo se procesa en el navegador: el archivo NO se sube a ningún lado (no gasta el plan de Supabase y el diseño del cliente
+     no sale del equipo). Reutiliza pdf.js (vista) y montajes_preflight.js (colores, tintas, imágenes, fuentes, trazos) de Montajes. */
+  :root{ --panel:#dde3ea; --border:#94a3b8; --text:#1a202c; --muted:#5a6472; --accent:#cc0000; --azul:#1e3a5f; --ok:#1a7d3f; --warn:#b45309; --danger:#b91c1c; }
+  *{box-sizing:border-box;}
+  body{margin:0;background:#12161d;color:var(--text);font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;}
+  header{padding:14px 22px;background:var(--azul);display:flex;align-items:center;gap:14px;flex-wrap:wrap;}
+  header h1{margin:0;font-size:16px;color:#fff;}
+  header p{margin:2px 0 0;font-size:12.5px;color:#cbd8e8;}
+  .nav-btn-hub{background:#cc0000;color:#fff;border:none;padding:8px 16px;border-radius:4px;font-weight:bold;cursor:pointer;font-size:0.9rem;margin-left:auto;}
+  main{padding:16px;max-width:1400px;margin:0 auto;}
+  .panel{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:14px 16px;margin-bottom:14px;}
+  .panel h2{margin:0 0 10px;font-size:15px;color:var(--azul);font-weight:800;}
+  .hint{font-size:12.5px;color:var(--muted);margin:0 0 10px;line-height:1.45;}
+  button.btn{background:var(--azul);color:#fff;border:none;border-radius:5px;padding:9px 16px;font-size:13.5px;font-weight:700;cursor:pointer;}
+  button.btn:hover{filter:brightness(1.12);}
+  button.btn.gris{background:#64748b;}
+  button.btn:disabled{opacity:.45;cursor:default;}
+  #drop{border:2px dashed #64748b;border-radius:8px;background:#f1f5f9;padding:30px 18px;text-align:center;color:#475569;cursor:pointer;font-size:15px;}
+  #drop.sobre{background:#dbeafe;border-color:var(--azul);}
+  #drop b{color:var(--azul);}
+  #estado{font-size:13px;color:var(--azul);margin-top:8px;min-height:18px;font-weight:600;}
+  .av{padding:9px 12px;border-radius:6px;font-size:13.5px;background:#fef3c7;color:#78350f;border:1px solid #f59e0b;margin-top:10px;line-height:1.45;}
+  .av.err{background:#fee2e2;color:#7f1d1d;border-color:#ef4444;}
+  .av.ok{background:#dcfce7;color:#14532d;border-color:#22c55e;}
+
+  /* resultado: vista a la izquierda, datos a la derecha; en celular uno debajo del otro */
+  .cab{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;}
+  .cab .nom{font-weight:800;color:#fff;font-size:15px;word-break:break-all;}
+  .cab .pill{font-size:12px;font-weight:700;border-radius:999px;padding:2px 10px;background:#334155;color:#e2e8f0;white-space:nowrap;}
+  .cab .btn{margin-left:auto;}
+  .layout{display:grid;grid-template-columns:minmax(0,1fr) 390px;gap:14px;align-items:start;}
+  @media (max-width:900px){ .layout{grid-template-columns:minmax(0,1fr);} }
+  .vista{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:10px;position:sticky;top:10px;}
+  @media (max-width:900px){ .vista{position:static;} }
+  .barra{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px;}
+  .barra button{background:#fff;border:1px solid var(--border);border-radius:5px;min-width:34px;height:32px;padding:0 9px;font-size:14px;font-weight:700;color:var(--azul);cursor:pointer;}
+  .barra button:disabled{opacity:.4;cursor:default;}
+  .barra .txt{font-size:13px;font-weight:700;color:#334155;padding:0 4px;white-space:nowrap;}
+  .barra .sep{flex:1;}
+  #lienzoWrap{background:#8a94a3;border-radius:6px;overflow:auto;height:68vh;min-height:280px;touch-action:pan-x pan-y;position:relative;}
+  @media (max-width:900px){ #lienzoWrap{height:58vh;} }
+  #lienzo{display:block;margin:12px auto;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.35);transform-origin:0 0;}
+  #cargandoPag{position:absolute;inset:0;display:none;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:14px;background:rgba(18,22,29,.35);}
+  .leyenda{font-size:11.5px;color:var(--muted);margin-top:6px;line-height:1.4;}
+
+  .datos .panel{padding:12px 14px;}
+  .tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+  .tile{background:#fff;border:1px solid #c5cdd8;border-radius:7px;padding:8px 10px;min-width:0;}
+  .tile span{display:block;font-size:11px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.03em;}
+  .tile b{display:block;font-size:15px;color:var(--text);margin-top:2px;overflow-wrap:anywhere;}
+  .tile small{display:block;font-size:11.5px;color:var(--muted);margin-top:1px;}
+  .tile.ancho{grid-column:1 / -1;}
+  .tile.destacado b{font-size:19px;color:var(--azul);}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;}
+  .tinta{display:inline-flex;align-items:center;gap:6px;background:#fff;border:1px solid #c5cdd8;border-radius:999px;padding:3px 10px 3px 4px;font-size:12.5px;font-weight:700;}
+  .tinta i{width:16px;height:16px;border-radius:50%;border:1px solid rgba(0,0,0,.2);display:inline-block;flex-shrink:0;}
+  .lista{display:flex;flex-direction:column;gap:5px;}
+  .fila{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid #c5cdd8;border-radius:6px;padding:6px 10px;font-size:13px;}
+  .fila .n{flex:1;min-width:0;overflow-wrap:anywhere;}
+  .fila .e{font-size:11.5px;font-weight:700;border-radius:999px;padding:1px 8px;white-space:nowrap;}
+  .e.ok{background:#dcfce7;color:#14532d;} .e.mal{background:#fee2e2;color:#7f1d1d;} .e.mid{background:#fef3c7;color:#78350f;} .e.neu{background:#e2e8f0;color:#334155;}
+  .sem{display:flex;gap:9px;align-items:flex-start;background:#fff;border:1px solid #c5cdd8;border-radius:6px;padding:7px 10px;font-size:13px;line-height:1.4;}
+  .sem .dot{width:12px;height:12px;border-radius:50%;flex-shrink:0;margin-top:4px;}
+  .sem.rojo .dot{background:#dc2626;} .sem.amarillo .dot{background:#f59e0b;}
+  .sem small{display:block;color:var(--muted);font-size:12px;}
+  .vacio{font-size:12.5px;color:var(--muted);}
+  .muestras{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;}
+  .muestra{display:flex;align-items:center;gap:7px;background:#fff;border:1px solid #c5cdd8;border-radius:6px;padding:5px 8px;font-size:12px;min-width:0;}
+  .muestra i{width:22px;height:22px;border-radius:4px;border:1px solid rgba(0,0,0,.2);flex-shrink:0;}
+  .muestra div{min-width:0;overflow-wrap:anywhere;}
+  .muestra small{display:block;color:var(--muted);font-size:10.5px;}
+  details.panel > summary{cursor:pointer;font-size:15px;color:var(--azul);font-weight:800;list-style:none;}
+  details.panel > summary::-webkit-details-marker{display:none;}
+  details.panel > summary::after{content:' ▸';} details.panel[open] > summary::after{content:' ▾';}
+  details.panel[open] > summary{margin-bottom:10px;}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Visor de archivos</h1>
+    <p>Abre un archivo de Illustrator (.ai) o un PDF y mira sus medidas, color, tintas, fuentes e imágenes. El archivo no se sube a internet.</p>
+  </div>
+  <button class="nav-btn-hub" onclick="location.href='TACTICAL_ERP_HUB.html#hub'">Volver al Hub</button>
+</header>
+<main>
+  <section class="panel" id="abrir">
+    <h2>Abrir archivo</h2>
+    <p class="hint">Toca el recuadro y elige el archivo: en el celular sirve el que descargaste de WhatsApp, Drive o el correo. En el computador también lo puedes arrastrar aquí.</p>
+    <div id="drop" tabindex="0" role="button" aria-label="Elegir archivo .ai o .pdf"><b>Elegir archivo</b> (.ai o .pdf)</div>
+    <input type="file" id="archivo" accept=".ai,.pdf,application/pdf,application/illustrator,application/postscript" style="display:none">
+    <div id="estado"></div>
+    <div id="aviso"></div>
+  </section>
+
+  <section id="res" hidden>
+    <div class="cab">
+      <span class="nom" id="rNombre"></span>
+      <span class="pill" id="rTipo"></span>
+      <span class="pill" id="rPeso"></span>
+      <button class="btn gris" onclick="abrirOtro()">Abrir otro</button>
+    </div>
+    <div class="layout">
+      <div class="vista">
+        <div class="barra">
+          <button id="bAnt" onclick="irPagina(-1)" aria-label="Página anterior">◀</button>
+          <span class="txt" id="tPag"></span>
+          <button id="bSig" onclick="irPagina(1)" aria-label="Página siguiente">▶</button>
+          <span class="sep"></span>
+          <button onclick="zoomPaso(1/1.4)" aria-label="Alejar">−</button>
+          <span class="txt" id="tZoom">100%</span>
+          <button onclick="zoomPaso(1.4)" aria-label="Acercar">+</button>
+          <button onclick="zoomAjustar()">Ajustar</button>
+        </div>
+        <div id="lienzoWrap"><canvas id="lienzo"></canvas><div id="cargandoPag">Dibujando…</div></div>
+        <div class="leyenda">En el celular puedes acercar con dos dedos. Los colores en pantalla son aproximados: sirven para revisar el diseño, no como prueba de color.</div>
+      </div>
+      <div class="datos" id="datos"></div>
+    </div>
+  </section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+<script src="tactical-supabase.js?v=20261128a"></script>
+<script src="tactical-hub-btn.js?v=20261114a"></script>
+<script src="montajes_ajuste_pdf.js?v=20261017a"></script>
+<script src="montajes_preflight.js?v=20261019a"></script>
+<script>
+if(window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+const MM = 25.4 / 72;                       // puntos PDF -> mm
+const ES_CEL = window.matchMedia('(max-width:900px)').matches || (navigator.maxTouchPoints || 0) > 1;
+const MAX_PX = ES_CEL ? 6e6 : 2.4e7;        // tope de píxeles del lienzo (los celulares se quedan sin memoria con lienzos gigantes)
+const AVISO_MB = ES_CEL ? 80 : 300;         // a partir de este peso se avisa que puede tardar o no abrir
+
+const V = { pdf:null, pag:1, total:0, zoom:1, fit:1, tarea:null, nombre:'', bytes:null, cajas:[], meta:null, pre:null, preError:'', esAi:false, cargando:false };
+
+function esc(s){ return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function n1(x){ return (Math.round(x * 10) / 10).toLocaleString('es-CO', { maximumFractionDigits:1 }); }
+function cm(mm){ return (Math.round(mm) / 10).toLocaleString('es-CO', { maximumFractionDigits:1 }); }
+function mb(b){ return b >= 1048576 ? (b / 1048576).toLocaleString('es-CO', { maximumFractionDigits:1 }) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB'; }
+function estado(t){ document.getElementById('estado').textContent = t || ''; }
+function aviso(html, tipo){ document.getElementById('aviso').innerHTML = html ? `<div class="av ${tipo || ''}">${html}</div>` : ''; }
+
+/* ---------------- abrir ---------------- */
+const drop = document.getElementById('drop'), inp = document.getElementById('archivo');
+drop.addEventListener('click', () => inp.click());
+drop.addEventListener('keydown', e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); inp.click(); } });
+drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('sobre'); });
+drop.addEventListener('dragleave', () => drop.classList.remove('sobre'));
+drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('sobre'); if(e.dataTransfer.files[0]) abrirArchivo(e.dataTransfer.files[0]); });
+inp.addEventListener('change', () => { if(inp.files[0]) abrirArchivo(inp.files[0]); inp.value = ''; });
+
+function abrirOtro(){
+  document.getElementById('res').hidden = true;
+  document.getElementById('abrir').hidden = false;
+  aviso(''); estado('');
+  if(V.pdf){ try { V.pdf.destroy(); } catch(e){} }
+  Object.assign(V, { pdf:null, bytes:null, cajas:[], meta:null, pre:null, preError:'' });
+  inp.click();
+}
+
+async function abrirArchivo(file){
+  if(V.cargando) return;
+  aviso(''); estado('');
+  const ext = (file.name.split('.').pop() || '').toLowerCase();
+  if(ext === 'eps'){ aviso('Los archivos <b>.eps</b> no se pueden ver aquí. Ábrelo en Illustrator y guárdalo como .ai o .pdf.', 'err'); return; }
+  if(!file.size){ aviso('El archivo está vacío (0 KB). Puede que no se haya descargado completo: vuelve a bajarlo.', 'err'); return; }
+  if(file.size > AVISO_MB * 1048576 && !confirm(`Este archivo pesa ${mb(file.size)}. ${ES_CEL ? 'En el celular' : 'En este equipo'} puede tardar bastante o no alcanzar a abrir.\n\n¿Intentar de todos modos?`)) return;
+  V.cargando = true;
+  try{
+    estado('Leyendo el archivo…');
+    const cabeza = new Uint8Array(await file.slice(0, 1024).arrayBuffer());
+    const inicio = String.fromCharCode.apply(null, cabeza.subarray(0, 1024));
+    const esPdf = inicio.indexOf('%PDF') >= 0 && inicio.indexOf('%PDF') < 1024;
+    if(!esPdf){
+      if(/^%!PS-Adobe/.test(inicio) || ext === 'ai'){
+        aviso('Este .ai se guardó <b>sin “Crear archivo compatible con PDF”</b>, por eso no se puede ver fuera de Illustrator.<br>Para arreglarlo: ábrelo en Illustrator → <b>Archivo › Guardar como…</b> → .ai → marca <b>“Crear archivo compatible con PDF”</b> y guarda.', 'err');
+      } else {
+        aviso('Este archivo no es un .ai ni un PDF que se pueda leer.', 'err');
+      }
+      return;
+    }
+    V.nombre = file.name; V.esAi = ext === 'ai' || /Adobe Illustrator/.test(inicio);
+    V.meta = await leerMetadatos(file);
+    if(V.meta.ai) V.esAi = true;
+    const buf = await file.arrayBuffer();
+    V.bytes = new Uint8Array(buf);
+    estado('Preparando la vista…');
+    V.pdf = await pdfjsLib.getDocument({ data: V.bytes.slice(0) }).promise;   // copia: pdf.js se queda con el buffer que recibe
+    V.total = V.pdf.numPages; V.pag = 1;
+    // .ai guardado sin contenido PDF: Illustrator deja una página con un texto que lo dice
+    if(V.esAi && V.total === 1){
+      try{
+        const tc = await (await V.pdf.getPage(1)).getTextContent();
+        const txt = tc.items.map(i => i.str).join(' ');
+        if(/saved without PDF Content|sin contenido PDF/i.test(txt)){
+          aviso('Este .ai se guardó <b>sin “Crear archivo compatible con PDF”</b>, por eso no se puede ver fuera de Illustrator.<br>Para arreglarlo: ábrelo en Illustrator → <b>Archivo › Guardar como…</b> → .ai → marca <b>“Crear archivo compatible con PDF”</b> y guarda.', 'err');
+          try { V.pdf.destroy(); } catch(e){} V.pdf = null; return;
+        }
+      } catch(e){}
+    }
+    estado('Midiendo las páginas…');
+    V.cajas = await leerCajas(V.bytes);
+    if(!V.meta.ai){ try { V.meta.pdfInfo = (await V.pdf.getMetadata()).info || {}; } catch(e){ V.meta.pdfInfo = {}; } }
+    document.getElementById('abrir').hidden = true;
+    document.getElementById('res').hidden = false;
+    document.getElementById('rNombre').textContent = file.name;
+    document.getElementById('rTipo').textContent = V.esAi ? 'Illustrator' : 'PDF';
+    document.getElementById('rPeso').textContent = mb(file.size);
+    V.pre = null; V.preError = '';
+    pintarDatos();
+    V.zoom = 1;
+    await dibujar(true);
+    estado('');
+    // la revisión a fondo (colores, imágenes, fuentes) va después de mostrar el diseño: en archivos pesados tarda
+    setTimeout(revisarContenido, 30);
+  } catch(e){
+    console.error(e);
+    aviso('No se pudo abrir el archivo: ' + esc(e && e.message || e) + '<br>Si es un .ai, revisa que se haya guardado con “Crear archivo compatible con PDF”.', 'err');
+    estado('');
+  } finally { V.cargando = false; }
+}
+
+/* ---------------- metadatos escritos como texto dentro del archivo ---------------- */
+// Los .ai traen al inicio un bloque XMP (versión de Illustrator, tintas/planchas, fuentes, muestras) y, más adelante, la línea
+// "%AI9_ColorModel: 1|2" (1 = RGB, 2 = CMYK). Se lee por partes para no cargar archivos enormes completos como texto.
+async function leerTrozo(file, desde, hasta){
+  const b = new Uint8Array(await file.slice(desde, Math.min(hasta, file.size)).arrayBuffer());
+  let s = ''; for(let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000));
+  return s;
+}
+function xmlTxt(s){ return String(s || '').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&#(\d+);/g, (m, d) => String.fromCharCode(+d)).trim(); }
+function xmpCampo(s, tag){ const m = new RegExp('<' + tag + '>([^<]*)</' + tag + '>').exec(s) || new RegExp(tag + '="([^"]*)"').exec(s); return m ? xmlTxt(m[1]) : ''; }
+async function leerMetadatos(file){
+  const M = { ai:false };
+  const TROZO = 4 * 1048576;
+  let s = await leerTrozo(file, 0, TROZO);
+  const ini = s.indexOf('<x:xmpmeta'), fin = s.indexOf('</x:xmpmeta>');
+  const xmp = (ini >= 0 && fin > ini) ? s.slice(ini, fin) : '';
+  M.creador = xmpCampo(xmp, 'xmp:CreatorTool');
+  M.creado = xmpCampo(xmp, 'xmp:CreateDate');
+  M.modificado = xmpCampo(xmp, 'xmp:ModifyDate');
+  M.perfilInicio = xmpCampo(xmp, 'illustrator:StartupProfile');
+  if(/Illustrator/i.test(M.creador) || /illustrator:Type/.test(xmp)) M.ai = true;
+  // planchas (separaciones) que Illustrator declara
+  const pl = /<xmpTPg:PlateNames>([\s\S]*?)<\/xmpTPg:PlateNames>/.exec(xmp);
+  M.planchas = pl ? [...pl[1].matchAll(/<rdf:li>([^<]*)<\/rdf:li>/g)].map(m => xmlTxt(m[1])).filter(Boolean) : [];
+  // fuentes que Illustrator declara (si el texto está en curvas no aparecen)
+  const fo = /<xmpTPg:Fonts>([\s\S]*?)<\/xmpTPg:Fonts>/.exec(xmp);
+  M.fuentesXmp = fo ? fo[1].split(/<stFnt:fontName>/).slice(1).map(p => ({ nombre: xmlTxt(p.slice(0, p.indexOf('<'))), tipo: xmlTxt((/<stFnt:fontType>([^<]*)</.exec(p) || [])[1] || '') })).filter(f => f.nombre) : [];
+  // muestras del documento
+  M.muestras = [];
+  const col = /<xmpG:Colorants>([\s\S]*?)<\/xmpG:Colorants>/.exec(xmp);
+  const sw = /<xmpTPg:SwatchGroups>([\s\S]*?)<\/xmpTPg:SwatchGroups>/.exec(xmp);
+  const bloqueM = (sw ? sw[1] : '') || (col ? col[1] : '');
+  const partes = bloqueM.split(/<xmpG:swatchName>/).slice(1);
+  partes.forEach(p => {
+    const nombre = xmlTxt(p.slice(0, p.indexOf('<')));
+    const v = k => { const m = new RegExp('<xmpG:' + k + '>([^<]*)<').exec(p); return m ? parseFloat(m[1]) : null; };
+    const modo = (/<xmpG:mode>([^<]*)</.exec(p) || [])[1] || '';
+    const tipo = (/<xmpG:type>([^<]*)</.exec(p) || [])[1] || '';
+    M.muestras.push({ nombre, modo, tipo, c:v('cyan'), m:v('magenta'), y:v('yellow'), k:v('black'), r:v('red'), g:v('green'), b:v('blue'), L:v('L') });
+  });
+  // tamaño de la mesa de trabajo más grande, según Illustrator
+  const mp = /<xmpTPg:MaxPageSize[\s\S]*?<stDim:w>([\d.]+)<\/stDim:w>[\s\S]*?<stDim:h>([\d.]+)<\/stDim:h>[\s\S]*?<stDim:unit>([^<]*)</.exec(xmp);
+  if(mp) M.maxPagina = { w: parseFloat(mp[1]), h: parseFloat(mp[2]), unidad: mp[3] };
+  const np = /<xmpTPg:NPages>(\d+)</.exec(xmp); if(np) M.nPaginasXmp = +np[1];
+  // modelo de color del documento (Illustrator): está unos MB adelante en archivos con imágenes grandes
+  let cm = /%AI9_ColorModel:\s*(\d)/.exec(s), desde = TROZO;
+  while(!cm && desde < file.size && desde < 24 * 1048576){
+    const t = await leerTrozo(file, desde - 64, desde + TROZO);
+    cm = /%AI9_ColorModel:\s*(\d)/.exec(t); desde += TROZO;
+    if(!M.version){ const vv = /%%AI8_CreatorVersion:\s*([\d.]+)/.exec(t); if(vv) M.version = vv[1]; }
+  }
+  if(cm){ M.ai = true; M.modoColor = cm[1] === '1' ? 'RGB' : cm[1] === '2' ? 'CMYK' : ''; }
+  if(!M.version){ const vv = /%%AI8_CreatorVersion:\s*([\d.]+)/.exec(s); if(vv) M.version = vv[1]; }
+  if(!M.version){ const vv = /Illustrator\s+([\d.]+)/.exec(M.creador); if(vv) M.version = vv[1]; }
+  return M;
+}
+function nombreIllustrator(ver){
+  const mayor = parseInt(ver, 10);
+  if(!mayor) return 'Illustrator';
+  // desde la versión 24 (2020) el número sube uno por año: 29 = Illustrator 2025
+  return mayor >= 24 ? `Illustrator ${1996 + mayor} (v${ver})` : `Illustrator v${ver}`;
+}
+function fechaXmp(s){
+  if(!s) return '';
+  const d = new Date(s.replace(/^D:(\d{4})(\d{2})(\d{2})(\d{2})?(\d{2})?(\d{2})?.*/, (m, a, mo, di, h, mi, se) => `${a}-${mo}-${di}T${h || '00'}:${mi || '00'}:${se || '00'}`));
+  return isNaN(d) ? '' : d.toLocaleDateString('es-CO', { year:'numeric', month:'short', day:'numeric' });
+}
+
+/* ---------------- medidas de cada página (pdf-lib) ---------------- */
+async function leerCajas(bytes){
+  const out = [];
+  try{
+    const doc = await PDFLib.PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false });
+    V.salida = '';
+    try{
+      const oi = doc.catalog.lookup(PDFLib.PDFName.of('OutputIntents'));
+      if(oi && oi.size && oi.size()){
+        const d = doc.context.lookup(oi.get(0));
+        const id = d && (d.lookup(PDFLib.PDFName.of('OutputConditionIdentifier')) || d.lookup(PDFLib.PDFName.of('Info')));
+        if(id) V.salida = id.decodeText ? id.decodeText() : String(id).replace(/^\(|\)$/g, '');
+      }
+    } catch(e){}
+    doc.getPages().forEach(p => {
+      const caja = b => ({ x:b.x, y:b.y, w:b.width, h:b.height });
+      const media = caja(p.getMediaBox()), trim = caja(p.getTrimBox()), bleed = caja(p.getBleedBox()), art = caja(p.getArtBox());
+      out.push({ media, trim, bleed, art, rot: (p.getRotation().angle || 0) % 360 });
+    });
+  } catch(e){ console.warn('No se pudieron leer las medidas con pdf-lib', e); }
+  return out;
+}
+function difiere(a, b){ return a && b && (Math.abs(a.w - b.w) > 0.5 || Math.abs(a.h - b.h) > 0.5 || Math.abs(a.x - b.x) > 0.5 || Math.abs(a.y - b.y) > 0.5); }
+// Medida final = TrimBox si existe distinta de la MediaBox; sangrado = lo que la BleedBox (o la MediaBox) sobresale del corte.
+function medidasPagina(i){
+  const c = V.cajas[i];
+  if(!c) return null;
+  const final = difiere(c.trim, c.media) ? c.trim : c.media;
+  const exterior = difiere(c.bleed, final) ? c.bleed : (difiere(c.media, final) ? c.media : null);
+  let w = final.w * MM, h = final.h * MM;
+  if(c.rot === 90 || c.rot === 270){ const t = w; w = h; h = t; }
+  let sangrado = null;
+  if(exterior){
+    const izq = (final.x - exterior.x) * MM, abajo = (final.y - exterior.y) * MM;
+    const der = ((exterior.x + exterior.w) - (final.x + final.w)) * MM, arriba = ((exterior.y + exterior.h) - (final.y + final.h)) * MM;
+    const lados = [arriba, der, abajo, izq].map(x => Math.max(0, x));
+    const iguales = Math.max.apply(null, lados) - Math.min.apply(null, lados) < 0.2;
+    sangrado = { lados, iguales, max: Math.max.apply(null, lados) };
+    if(sangrado.max < 0.2) sangrado = null;
+  }
+  return { w, h, sangrado, conTrim: difiere(c.trim, c.media), rot: c.rot };
+}
+
+/* ---------------- vista (pdf.js) ---------------- */
+async function dibujar(ajustar){
+  if(!V.pdf) return;
+  const wrap = document.getElementById('lienzoWrap'), cv = document.getElementById('lienzo');
+  const cargando = document.getElementById('cargandoPag');
+  cargando.style.display = 'flex';
+  try{
+    const page = await V.pdf.getPage(V.pag);
+    const base = page.getViewport({ scale: 1 });
+    const anchoDisp = Math.max(120, wrap.clientWidth - 24), altoDisp = Math.max(120, wrap.clientHeight - 24);
+    V.fit = Math.min(anchoDisp / base.width, altoDisp / base.height);
+    if(ajustar) V.zoom = 1;
+    const escala = V.fit * V.zoom;
+    const vp = page.getViewport({ scale: escala });
+    // resolución del lienzo: nítido en pantallas de alta densidad, sin pasarse del tope de memoria
+    let dpr = window.devicePixelRatio || 1;
+    while(vp.width * dpr * vp.height * dpr > MAX_PX && dpr > 0.25) dpr *= 0.8;
+    if(V.tarea){ try { V.tarea.cancel(); } catch(e){} }
+    const off = document.createElement('canvas');
+    off.width = Math.max(1, Math.floor(vp.width * dpr)); off.height = Math.max(1, Math.floor(vp.height * dpr));
+    const ctx = off.getContext('2d');
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, off.width, off.height);
+    V.tarea = page.render({ canvasContext: ctx, viewport: page.getViewport({ scale: escala * dpr }) });
+    await V.tarea.promise;
+    V.tarea = null;
+    cv.width = off.width; cv.height = off.height;
+    cv.getContext('2d').drawImage(off, 0, 0);
+    cv.style.width = Math.round(vp.width) + 'px'; cv.style.height = Math.round(vp.height) + 'px';
+    cv.style.transform = '';
+  } catch(e){
+    if(!(e && e.name === 'RenderingCancelledException')) console.warn('No se pudo dibujar la página', e);
+  } finally { cargando.style.display = 'none'; }
+  document.getElementById('tZoom').textContent = Math.round(V.zoom * 100) + '%';
+  document.getElementById('tPag').textContent = (V.esAi ? 'Mesa ' : 'Página ') + V.pag + ' de ' + V.total;
+  document.getElementById('bAnt').disabled = V.pag <= 1;
+  document.getElementById('bSig').disabled = V.pag >= V.total;
+}
+async function irPagina(d){
+  const n = Math.min(V.total, Math.max(1, V.pag + d)); if(n === V.pag) return;
+  V.pag = n; await dibujar(true); pintarDatos();
+}
+// zoom manteniendo el mismo punto en el centro de la vista
+async function zoomA(nuevo, cx, cy){
+  const wrap = document.getElementById('lienzoWrap');
+  nuevo = Math.min(12, Math.max(0.25, nuevo));
+  if(Math.abs(nuevo - V.zoom) < 0.001) return;
+  if(cx == null){ cx = wrap.clientWidth / 2; cy = wrap.clientHeight / 2; }
+  const fx = (wrap.scrollLeft + cx) / Math.max(1, wrap.scrollWidth), fy = (wrap.scrollTop + cy) / Math.max(1, wrap.scrollHeight);
+  V.zoom = nuevo;
+  await dibujar(false);
+  wrap.scrollLeft = fx * wrap.scrollWidth - cx; wrap.scrollTop = fy * wrap.scrollHeight - cy;
+}
+function zoomPaso(f){ zoomA(V.zoom * f); }
+function zoomAjustar(){ V.zoom = 1; dibujar(true); }
+window.addEventListener('resize', () => { if(V.pdf && !document.getElementById('res').hidden) { clearTimeout(V._rz); V._rz = setTimeout(() => dibujar(false), 250); } });
+// rueda del mouse con Ctrl = zoom (como en Illustrator)
+document.getElementById('lienzoWrap').addEventListener('wheel', e => {
+  if(!e.ctrlKey) return; e.preventDefault();
+  const r = e.currentTarget.getBoundingClientRect();
+  zoomA(V.zoom * (e.deltaY < 0 ? 1.25 : 0.8), e.clientX - r.left, e.clientY - r.top);
+}, { passive:false });
+// pellizco con dos dedos: mientras se mueven se escala la imagen ya dibujada; al soltar se vuelve a dibujar nítida
+(function(){
+  const wrap = document.getElementById('lienzoWrap'), cv = document.getElementById('lienzo');
+  let p0 = null;
+  const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  wrap.addEventListener('touchstart', e => {
+    if(e.touches.length === 2){
+      const r = wrap.getBoundingClientRect();
+      p0 = { d: dist(e.touches), z: V.zoom, cx: (e.touches[0].clientX + e.touches[1].clientX) / 2 - r.left, cy: (e.touches[0].clientY + e.touches[1].clientY) / 2 - r.top, f: 1 };
+    }
+  }, { passive:true });
+  wrap.addEventListener('touchmove', e => {
+    if(!p0 || e.touches.length !== 2) return;
+    e.preventDefault();
+    p0.f = Math.min(12 / p0.z, Math.max(0.25 / p0.z, dist(e.touches) / p0.d));
+    cv.style.transform = `scale(${p0.f})`;
+  }, { passive:false });
+  wrap.addEventListener('touchend', e => {
+    if(!p0 || e.touches.length >= 2) return;
+    const q = p0; p0 = null;
+    cv.style.transform = '';
+    if(Math.abs(q.f - 1) > 0.03) zoomA(q.z * q.f, q.cx, q.cy);
+  });
+})();
+
+/* ---------------- revisión del contenido (montajes_preflight.js) ---------------- */
+async function revisarContenido(){
+  if(!V.bytes || !window.MontajesPreflight) return;
+  V.pre = null; V.preError = '';
+  pintarDatos();
+  try{
+    const paginas = await MontajesPreflight.revisar(V.bytes, { maxPaginas: 60 });
+    V.pre = { paginas, hallazgos: MontajesPreflight.hallazgos(paginas) };
+  } catch(e){ console.warn('Revisión del contenido', e); V.preError = (e && e.message) || String(e); }
+  pintarDatos();
+}
+
+/* ---------------- panel de datos ---------------- */
+const TINTA_COLOR = { Cyan:'#00a0e3', Magenta:'#e5007e', Yellow:'#ffe600', Black:'#1a1a1a', C:'#00a0e3', M:'#e5007e', Y:'#ffe600', K:'#1a1a1a' };
+const TINTA_NOMBRE = { Cyan:'Cian', Magenta:'Magenta', Yellow:'Amarillo', Black:'Negro', C:'Cian', M:'Magenta', Y:'Amarillo', K:'Negro' };
+function colorMuestra(s){
+  const cl = x => Math.max(0, Math.min(255, Math.round(x)));
+  if(s && s.c != null && s.k != null){ const k = 1 - s.k / 100; return `rgb(${cl(255 * (1 - s.c / 100) * k)},${cl(255 * (1 - s.m / 100) * k)},${cl(255 * (1 - s.y / 100) * k)})`; }
+  if(s && s.r != null) return `rgb(${cl(s.r)},${cl(s.g)},${cl(s.b)})`;
+  if(s && s.L != null){ const g = cl(s.L * 2.55); return `rgb(${g},${g},${g})`; }
+  return '#cbd5e1';
+}
+function tintaChip(nombre, colorCss, sub){
+  return `<span class="tinta" title="${esc(nombre)}"><i style="background:${colorCss}"></i>${esc(nombre)}${sub ? ` <small style="font-weight:600;color:#64748b">${esc(sub)}</small>` : ''}</span>`;
+}
+function pintarDatos(){
+  const el = document.getElementById('datos'); if(!el) return;
+  const M = V.meta || {}, med = medidasPagina(V.pag - 1);
+  const preP = V.pre && V.pre.paginas[V.pag - 1];
+  const h = [];
+
+  // --- medidas de la página/mesa actual
+  const etq = V.esAi ? 'mesa de trabajo' : 'página';
+  let medTxt = '—', medSub = '', sangTxt = '—', sangSub = '';
+  if(med){
+    medTxt = `${cm(med.w)} × ${cm(med.h)} cm`;
+    medSub = `${n1(med.w)} × ${n1(med.h)} mm · ${Math.abs(med.w - med.h) < 0.5 ? 'cuadrada' : (med.w > med.h ? 'horizontal' : 'vertical')}`;
+    if(med.sangrado){
+      const s = med.sangrado;
+      sangTxt = s.iguales ? `${n1(s.max)} mm por lado` : `hasta ${n1(s.max)} mm`;
+      sangSub = s.iguales ? `Total con sangrado: ${cm(med.w + 2 * s.max)} × ${cm(med.h + 2 * s.max)} cm` : `Arriba ${n1(s.lados[0])} · der. ${n1(s.lados[1])} · abajo ${n1(s.lados[2])} · izq. ${n1(s.lados[3])} mm`;
+    } else if(V.esAi){
+      sangTxt = 'No se puede saber'; sangSub = 'El .ai no guarda el sangrado en la vista; revísalo en Illustrator (Documento › Configurar)';
+    } else { sangTxt = 'Sin sangrado'; sangSub = 'El PDF no trae área extra para el corte'; }
+  }
+  // --- modo de color
+  let modo = '—', modoSub = '';
+  if(V.esAi && M.modoColor){ modo = M.modoColor; modoSub = M.modoColor === 'RGB' ? 'Documento en RGB: para imprimir conviene pasarlo a CMYK' : 'Documento listo para impresión'; }
+  else if(V.pre){
+    const esp = V.pre.hallazgos.find(x => x.cod === 'ESP');
+    modo = 'Según contenido'; modoSub = esp ? esp.detalles[0] : '';
+  } else if(!V.preError){ modo = 'Revisando…'; }
+  h.push(`<div class="panel"><h2>Medidas y color</h2><div class="tiles">
+    <div class="tile ancho destacado"><span>Tamaño de la ${etq}${V.total > 1 ? ' ' + V.pag : ''}</span><b>${medTxt}</b><small>${esc(medSub)}${med && med.rot ? ' · página girada ' + med.rot + '°' : ''}</small></div>
+    <div class="tile"><span>Sangrado</span><b>${esc(sangTxt)}</b><small>${esc(sangSub)}</small></div>
+    <div class="tile"><span>Modo de color</span><b style="color:${modo === 'RGB' ? 'var(--danger)' : modo === 'CMYK' ? 'var(--ok)' : 'inherit'}">${esc(modo)}</b><small>${esc(modoSub)}</small></div>
+    <div class="tile"><span>${V.esAi ? 'Mesas de trabajo' : 'Páginas'}</span><b>${V.total}</b></div>
+    <div class="tile"><span>Perfil de salida</span><b>${esc(V.salida || '—')}</b><small>${V.salida ? 'Perfil de color incrustado' : 'No trae perfil de impresión'}</small></div>
+  </div></div>`);
+
+  // --- tintas
+  // los nombres de tinta del PDF vienen con espacios escapados ("azul#20burbuja")
+  const nomPdf = s => String(s).replace(/#([0-9a-f]{2})/gi, (m, x) => String.fromCharCode(parseInt(x, 16)));
+  let tintas = [];
+  if(V.esAi && M.planchas && M.planchas.length){
+    tintas = M.planchas.map(p => ({ nombre: TINTA_NOMBRE[p] || p, color: TINTA_COLOR[p] || colorMuestra((M.muestras || []).find(s => s.nombre === p)), directa: !TINTA_COLOR[p] }));
+  } else if(V.pre){
+    const usadas = {}, directas = {};
+    V.pre.paginas.forEach(p => { Object.keys(p.inks || {}).forEach(k => { if(p.inks[k]) usadas[k] = true; }); Object.keys(p.spots || {}).forEach(k => directas[k] = true); });
+    ['C','M','Y','K'].forEach(k => { if(usadas[k]) tintas.push({ nombre: TINTA_NOMBRE[k], color: TINTA_COLOR[k] }); });
+    Object.keys(directas).forEach(k => { const n = nomPdf(k); tintas.push({ nombre: n, color: colorMuestra((M.muestras || []).find(s => s.nombre === n)), directa: true }); });
+  }
+  const nDirectas = tintas.filter(t => t.directa).length;
+  h.push(`<div class="panel"><h2>Tintas${tintas.length ? ' (' + tintas.length + ')' : ''}</h2>
+    ${tintas.length ? `<div class="chips">${tintas.map(t => tintaChip(t.nombre, t.color, t.directa ? 'directa' : '')).join('')}</div>
+      <p class="hint" style="margin:8px 0 0">${nDirectas ? `Tiene <b>${nDirectas} tinta${nDirectas > 1 ? 's' : ''} directa${nDirectas > 1 ? 's' : ''}</b> (Pantone u otra): en litografía es una plancha más; en digital se imprime simulada con CMYK.` : 'Solo tintas de proceso (CMYK).'}${V.esAi ? ' Según las planchas que declara Illustrator.' : ''}</p>`
+      : `<p class="vacio">${V.pre || V.preError ? 'No se detectaron tintas.' : 'Revisando…'}</p>`}
+  </div>`);
+
+  // --- revisión (semáforo)
+  let rev = '';
+  if(V.preError) rev = `<p class="vacio">No se pudo revisar el contenido de este archivo (${esc(V.preError)}). La vista y las medidas sí son correctas.</p>`;
+  else if(!V.pre) rev = `<p class="vacio">Revisando colores, imágenes, fuentes y trazos…</p>`;
+  else {
+    // LOTE (tamaños distintos) es una alerta de Montajes; aquí cada mesa ya muestra su tamaño
+    const H = V.pre.hallazgos.filter(x => x.sev !== 'info' && x.cod !== 'LOTE');
+    rev = H.length ? `<div class="lista">${H.map(x => `<div class="sem ${x.sev}"><span class="dot"></span><div>${esc(nomPdf(x.titulo))}<small>${esc(nomPdf(x.detalles.join(' · ')))}${x.rangoPaginas && V.total > 1 ? ' — ' + (V.esAi ? 'mesa' : 'pág.') + ' ' + esc(x.rangoPaginas) : ''}</small></div></div>`).join('')}</div>`
+      : `<div class="av ok" style="margin:0">Sin alertas: no se encontraron problemas con los criterios de revisión.</div>`;
+  }
+  h.push(`<div class="panel"><h2>Revisión del archivo</h2>${rev}
+    <p class="hint" style="margin:8px 0 0">Mismos criterios de Montajes: imagen bajo ${MontajesPreflight.UMBRALES.MIN_PPP} ppp, trazos de menos de ${String(MontajesPreflight.UMBRALES.MIN_TRAZO_MM).replace('.', ',')} mm, texto claro de menos de ${MontajesPreflight.UMBRALES.MIN_TEXTO_CLARO_PT} pt, texto en varias tintas, RGB y fuentes sin incrustar. Solo avisa; no cambia el archivo.</p>
+  </div>`);
+
+  // --- imágenes
+  if(V.pre){
+    const imgs = [];
+    V.pre.paginas.forEach(p => (p.imagenes || []).forEach(im => imgs.push(Object.assign({ pagina: p.pagina }, im))));
+    imgs.sort((a, b) => a.ppp - b.ppp);
+    const estPpp = ppp => ppp < MontajesPreflight.UMBRALES.MIN_PPP ? 'mal' : ppp < MontajesPreflight.UMBRALES.BUENO_PPP ? 'mid' : 'ok';
+    const NOMCS = { CMYK:'CMYK', RGB:'RGB', GRAY:'Gris', SPOT:'Tinta directa', LAB:'Lab' };
+    h.push(`<details class="panel" ${imgs.length && imgs[0].ppp < MontajesPreflight.UMBRALES.MIN_PPP ? 'open' : ''}><summary>Imágenes (${imgs.length})</summary>
+      ${imgs.length ? `<div class="lista">${imgs.slice(0, 40).map(im => `<div class="fila"><span class="n">${im.w.toLocaleString('es-CO')} × ${im.h.toLocaleString('es-CO')} px${V.total > 1 ? ` · ${V.esAi ? 'mesa' : 'pág.'} ${im.pagina}` : ''}</span><span class="e ${im.cs === 'RGB' ? 'mid' : 'neu'}">${NOMCS[im.cs] || im.cs}</span><span class="e ${estPpp(im.ppp)}">${Math.round(im.ppp)} ppp</span></div>`).join('')}</div>
+        ${imgs.length > 40 ? `<p class="vacio">…y ${imgs.length - 40} más.</p>` : ''}
+        <p class="hint" style="margin:8px 0 0">ppp = resolución al tamaño en que está puesta en el diseño. Ideal ${MontajesPreflight.UMBRALES.BUENO_PPP} ppp; bajo ${MontajesPreflight.UMBRALES.MIN_PPP} se ve pixelada.</p>`
+      : '<p class="vacio">El diseño no tiene imágenes (todo es vector).</p>'}
+    </details>`);
+  }
+
+  // --- fuentes
+  const fuentes = {};
+  if(V.pre) V.pre.paginas.forEach(p => Object.keys(p.fuentes || {}).forEach(k => { const f = p.fuentes[k]; fuentes[f.nombre] = fuentes[f.nombre] || { nombre: f.nombre, incrustada: f.incrustada }; }));
+  (M.fuentesXmp || []).forEach(f => { if(!fuentes[f.nombre]) fuentes[f.nombre] = { nombre: f.nombre, tipo: f.tipo, soloXmp: true }; else fuentes[f.nombre].tipo = f.tipo; });
+  const lf = Object.values(fuentes).sort((a, b) => a.nombre.localeCompare(b.nombre));
+  h.push(`<details class="panel" ${lf.some(f => f.incrustada === false && !f.soloXmp) ? 'open' : ''}><summary>Fuentes (${lf.length})</summary>
+    ${lf.length ? `<div class="lista">${lf.map(f => `<div class="fila"><span class="n">${esc(f.nombre)}${f.tipo ? ` <small style="color:#64748b">${esc(f.tipo)}</small>` : ''}</span>${f.soloXmp ? '<span class="e neu">declarada</span>' : f.incrustada ? '<span class="e ok">incrustada</span>' : '<span class="e mal">sin incrustar</span>'}</div>`).join('')}</div>
+      <p class="hint" style="margin:8px 0 0">“Incrustada” = va dentro del archivo y se imprime igual aunque el equipo no la tenga.${V.esAi ? ' “Declarada” = Illustrator la registra en el documento; para editar el texto hay que tenerla instalada.' : ''}</p>`
+    : `<p class="vacio">${V.pre || V.preError ? 'No hay texto vivo: no hay texto o ya está en curvas.' : 'Revisando…'}</p>`}
+  </details>`);
+
+  // --- muestras de color (Illustrator)
+  if(V.esAi && M.muestras && M.muestras.length){
+    const directas = M.muestras.filter(s => /SPOT/i.test(s.tipo));
+    const otras = M.muestras.filter(s => !/SPOT/i.test(s.tipo));
+    const ficha = s => `<div class="muestra"><i style="background:${colorMuestra(s)}"></i><div>${esc(s.nombre)}<small>${esc(s.modo)}${/SPOT/i.test(s.tipo) ? ' · directa' : ''}</small></div></div>`;
+    h.push(`<details class="panel"><summary>Muestras del documento (${M.muestras.length})</summary>
+      ${directas.length ? `<p class="hint" style="margin:0 0 6px"><b>Tintas directas en las muestras:</b></p><div class="muestras" style="margin-bottom:10px">${directas.map(ficha).join('')}</div>` : ''}
+      <div class="muestras">${otras.slice(0, 80).map(ficha).join('')}</div>
+      ${otras.length > 80 ? `<p class="vacio">…y ${otras.length - 80} más.</p>` : ''}
+      <p class="hint" style="margin:8px 0 0">Son las muestras guardadas en el archivo; no todas tienen que estar usadas en el diseño.</p>
+    </details>`);
+  }
+
+  // --- datos del archivo
+  const filas = [];
+  if(V.esAi){
+    filas.push(['Programa', M.version ? nombreIllustrator(M.version) : (M.creador || 'Illustrator')]);
+    if(M.perfilInicio) filas.push(['Perfil con que se creó', M.perfilInicio === 'Print' ? 'Impresión' : M.perfilInicio === 'Web' ? 'Web' : M.perfilInicio]);
+  } else {
+    const I = M.pdfInfo || {};
+    if(I.Creator || M.creador) filas.push(['Creado con', I.Creator || M.creador]);
+    if(I.Producer) filas.push(['PDF generado por', I.Producer]);
+    if(I.PDFFormatVersion) filas.push(['Versión de PDF', I.PDFFormatVersion]);
+    if(I.Title) filas.push(['Título', I.Title]);
+  }
+  const fc = fechaXmp(M.creado || (M.pdfInfo && M.pdfInfo.CreationDate)), fm = fechaXmp(M.modificado || (M.pdfInfo && M.pdfInfo.ModDate));
+  if(fc) filas.push(['Creado', fc]);
+  if(fm) filas.push(['Última modificación', fm]);
+  if(V.esAi && M.maxPagina) filas.push(['Mesa más grande (Illustrator)', `${n1(M.maxPagina.w)} × ${n1(M.maxPagina.h)} ${M.maxPagina.unidad === 'Millimeters' ? 'mm' : M.maxPagina.unidad}`]);
+  h.push(`<details class="panel"><summary>Datos del archivo</summary><div class="lista">${filas.map(f => `<div class="fila"><span class="n" style="color:#5a6472">${esc(f[0])}</span><b style="font-size:13px;text-align:right">${esc(f[1])}</b></div>`).join('') || '<p class="vacio">Sin datos.</p>'}</div></details>`);
+
+  el.innerHTML = h.join('');
+}
+
+// Esta herramienta no lee ni guarda nada en la base de datos: solo necesita la sesión iniciada (todos los roles la pueden usar).
+window.tacticalOnLogin = function(){};
+</script>
+<script src="tactical-ui.js?v=20261109d"></script>
+</body>
+</html>
