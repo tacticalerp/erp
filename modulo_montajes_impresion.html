@@ -74,6 +74,16 @@
   .quecambio ul{margin:4px 0 0;padding-left:18px;}
   .row3{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:6px 0;}
   .row3 label{display:flex;gap:6px;align-items:center;margin:0;font-weight:600;}
+  /* Optimización de resolución (Conde 2026-12-03): interruptor encendido/apagado antes de descargar */
+  .opt-res{margin-top:12px;padding:10px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc;}
+  .opt-sw{display:inline-flex !important;align-items:center;gap:9px;cursor:pointer;margin:0 !important;font-size:14px !important;color:#1e3a5f !important;}
+  .opt-sw input{position:absolute;opacity:0;width:1px;height:1px;}
+  .opt-pista{width:42px;height:24px;border-radius:12px;background:#94a3b8;position:relative;transition:background .15s;flex-shrink:0;}
+  .opt-pista::after{content:'';position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:left .15s;}
+  .opt-sw input:checked + .opt-pista{background:var(--ok);}
+  .opt-sw input:checked + .opt-pista::after{left:21px;}
+  .opt-sw input:focus-visible + .opt-pista{outline:2px solid var(--azul);outline-offset:2px;}
+  .opt-estado{margin-left:10px;font-size:12.5px;font-weight:700;}
   .row3 input[type=number]{width:70px;}
   .lnk{background:none;border:0;color:var(--azul);font-size:12.5px;cursor:pointer;text-decoration:underline;padding:0;}
 </style>
@@ -190,6 +200,12 @@
   <div class="info" id="info"></div>
   <div class="avisos" id="avisos"></div>
   <div id="revSalida" style="margin-top:8px"></div>
+  <div class="opt-res" id="optResCaja">
+    <label class="opt-sw"><input type="checkbox" id="optRes" onchange="optResCambio()"><span class="opt-pista" aria-hidden="true"></span>
+      <b>Optimización de resolución</b></label>
+    <span class="opt-estado" id="optResEstado"></span>
+    <div class="hint" style="margin:6px 0 0">Al descargar, las fotos que traen más resolución de la que la impresión aprovecha (más de 450 ppp) se bajan a <b>300 ppp</b>, en digital y en litografía, guardadas <b>sin pérdida</b> (mismos valores de C, M, Y y K). El texto, los vectores y las tintas no se tocan; las fotos de 450 ppp o menos y las que ya vienen en JPG quedan igual. El diseño original no cambia. Necesita la <b>estación de diseño</b> abierta en este computador (versión 1.2).</div>
+  </div>
   <div style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
     <button class="btn verde" id="btnPdf" onclick="descargarPdf()">Descargar PDF montado</button>
     <span id="msgPdf" style="font-size:12.5px;font-weight:600"></span>
@@ -204,6 +220,7 @@
 <script src="tactical-hub-btn.js?v=20261114a"></script>
 <script src="montajes_ajuste_pdf.js?v=20261017a"></script>
 <script src="montajes_preflight.js?v=20261019a"></script>
+<script src="tactical-estacion.js?v=20261203a"></script>
 <script>
 if(window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
@@ -1306,17 +1323,74 @@ function lupaZoom(f, ev){
   $('lupaPct').textContent = Math.round(LUPA.z*100/ajuste)+'%';
 }
 
+/* ======================= OPTIMIZACIÓN DE RESOLUCIÓN =======================
+   Conde 2026-12-03: "un botón que diga optimización de resolución para activar o desactivar a petición, para que al hacer el montaje
+   para impresión digital o lito se ajuste la calidad de las imágenes buscando no perder calidad pero sí bajar peso del archivo montado".
+   La reducción la hace la ESTACIÓN DE DISEÑO (PyMuPDF, v1.2 /optimizar-subido): baja solo las fotos de más de 450 ppp a 300 ppp y deja
+   intactos texto, vectores, tintas planas y CMYK. En el navegador no se puede hacer sin pasar las fotos CMYK a RGB, por eso no hay
+   alternativa sin la estación. Se optimiza cada archivo una vez (f.bytesOpt) y la copia solo se usa para armar el PDF de salida:
+   la vista previa, el análisis y el original no cambian. La preferencia queda guardada en este equipo. */
+const OPT_PPP = 300;
+// tacticalEstacion es un const de tactical-estacion.js: NO vive en window
+function optEst(){ return (typeof tacticalEstacion !== 'undefined') ? tacticalEstacion : null; }
+function optResActivo(){ const c = $('optRes'); return !!(c && c.checked); }
+// (f.optDe: la copia optimizada vale solo para esos bytes; si 'Preparar archivo' o 'Tintas' cambian el diseño, se vuelve a optimizar)
+function bytesSalida(f){ return (optResActivo() && f.bytesOpt && f.optDe === f.bytes) ? f.bytesOpt : f.bytes; }
+function optMB(b){ return (b / 1048576).toLocaleString('es-CO', { maximumFractionDigits: b < 10485760 ? 1 : 0 }) + ' MB'; }
+function optResPintar(){
+  const el = $('optResEstado'); if(!el) return;
+  if(!optResActivo()){ el.textContent = 'Apagada: el PDF sale con las imágenes tal como vienen.'; el.style.color = '#64748b'; return; }
+  const E = optEst();
+  if(!E || !E.conectada){ el.textContent = '⚠ Abre la estación de diseño: sin ella el PDF sale sin optimizar.'; el.style.color = '#b45309'; return; }
+  if(!E.puedeOptimizarSubido()){ el.textContent = '⚠ Actualiza la estación de diseño a la versión 1.2 (servidor.py) y vuelve a abrirla.'; el.style.color = '#b45309'; return; }
+  el.textContent = '✔ Encendida: las fotos se ajustan a ' + OPT_PPP + ' ppp al descargar.'; el.style.color = '#1a7d3f';
+}
+async function optResCambio(){
+  try{ localStorage.setItem('montajes_opt_res', optResActivo() ? '1' : '0'); }catch(e){}
+  if(optResActivo() && optEst()) await optEst().estado();
+  optResPintar();
+}
+(function(){
+  try{ if(localStorage.getItem('montajes_opt_res') === '1') $('optRes').checked = true; }catch(e){}
+  if(optEst()){ optEst().alCambiar(optResPintar); optEst().estado().then(optResPintar); }
+  optResPintar();
+})();
+// Prepara f.bytesOpt de cada archivo (una sola vez). Devuelve el texto del resumen para el mensaje final.
+async function optResPreparar(msg){
+  const E = optEst();
+  if(!E || !(await E.estado())) return { aviso: 'sin optimizar: la estación de diseño no está abierta' };
+  if(!E.puedeOptimizarSubido()) return { aviso: 'sin optimizar: actualiza la estación de diseño a la versión 1.2' };
+  const usados = new Set(); S.plan.hojas.forEach(hp => hp.celdas.forEach(c => { const p = c.src || c.p || c; if(p && p.fid != null) usados.add(p.fid); }));
+  if(!usados.size) S.files.forEach((f, i) => usados.add(i));
+  let antes = 0, despues = 0, nOpt = 0; const errores = [];
+  for(const fid of usados){
+    const f = S.files[fid]; if(!f) continue;
+    if(f.optPpp !== OPT_PPP || f.optDe !== f.bytes){
+      msg.textContent = 'Optimizando imágenes de ' + f.nombre + ' (' + optMB(f.bytes.length) + ')… si es muy pesado puede tardar unos minutos.';
+      const r = await E.optimizarSubido(f.bytes, OPT_PPP);
+      if(!r.ok){ errores.push(f.nombre + ': ' + (r.error || 'no se pudo')); continue; }
+      f.bytesOpt = r.optimizado ? r.bytes : null; f.optPpp = OPT_PPP; f.optDe = f.bytes;
+    }
+    antes += f.bytes.length; despues += (f.bytesOpt || f.bytes).length; if(f.bytesOpt) nOpt++;
+  }
+  let txt = nOpt ? 'imágenes optimizadas a ' + OPT_PPP + ' ppp (diseño ' + optMB(antes) + ' → ' + optMB(despues) + ')' : 'las imágenes ya tenían una resolución adecuada (no hizo falta bajarlas)';
+  return { txt, aviso: errores.length ? 'no se pudo optimizar ' + errores.join('; ') : '' };
+}
+
 /* ======================= PDF DE SALIDA ======================= */
 async function descargarPdf(){
   const msg = $('msgPdf'); msg.style.color = '#1e3a5f'; msg.textContent = 'Armando el PDF…';
   try{
+    let opt = null;
+    if(optResActivo()){ opt = await optResPreparar(msg); msg.style.color = '#1e3a5f'; msg.textContent = 'Armando el PDF…'; }
     const bytes = await construirPdf(S.plan);
     const blob = new Blob([bytes], { type:'application/pdf' });
     const ot = ($('ot').value.trim() || 'sin-OT').replace(/[^\w\-]+/g,'_');
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
     a.download = 'montaje_'+ot+'_'+$('tipo').value+($('tipo').value==='taco'?'_'+$('giro').value:'')+'.pdf';
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href), 4000);
-    msg.style.color = '#1a7d3f'; msg.textContent = 'Listo: PDF descargado ('+S.plan.hojas.length+' hoja'+(S.plan.hojas.length>1?'s':'')+').';
+    msg.style.color = (opt && opt.aviso) ? '#b45309' : '#1a7d3f';
+    msg.textContent = 'Listo: PDF descargado ('+S.plan.hojas.length+' hoja'+(S.plan.hojas.length>1?'s':'')+', '+optMB(bytes.length)+')' + (opt ? (opt.txt ? ' · ' + opt.txt : '') + (opt.aviso ? ' · ⚠ ' + opt.aviso : '') : '') + '.';
   }catch(e){ console.error(e); msg.style.color = '#b91c1c'; msg.textContent = 'No se pudo armar el PDF: '+e.message; }
 }
 
@@ -1331,7 +1405,7 @@ async function construirPdf(plan){
   async function incrustar(p){
     if(cacheEmb[p.id]) return cacheEmb[p.id];
     const f = S.files[p.fid];
-    if(!cacheDoc[p.fid]) cacheDoc[p.fid] = await PDFDocument.load(f.bytes, { ignoreEncryption:true });
+    if(!cacheDoc[p.fid]) cacheDoc[p.fid] = await PDFDocument.load(bytesSalida(f), { ignoreEncryption:true });
     const c = cajaTrim(p);
     const [emb] = await doc.embedPages([cacheDoc[p.fid].getPage(p.pidx)], [{ left:c.x, bottom:c.y, right:c.x+c.w, top:c.y+c.h }]);
     return cacheEmb[p.id] = emb;
@@ -1342,7 +1416,7 @@ async function construirPdf(plan){
     const key = p.id+':'+bb.map(v=>v.toFixed(2)).join(',');
     if(cacheEmb[key]) return cacheEmb[key];
     const f = S.files[p.fid];
-    if(!cacheDoc[p.fid]) cacheDoc[p.fid] = await PDFDocument.load(f.bytes, { ignoreEncryption:true });
+    if(!cacheDoc[p.fid]) cacheDoc[p.fid] = await PDFDocument.load(bytesSalida(f), { ignoreEncryption:true });
     const [emb] = await doc.embedPages([cacheDoc[p.fid].getPage(p.pidx)], [{ left:bb[0], bottom:bb[1], right:bb[2], top:bb[3] }]);
     return cacheEmb[key] = emb;
   }
@@ -1363,7 +1437,7 @@ async function construirPdf(plan){
     }
     for(const fid of Object.keys(porArchivo)){
       const f = S.files[fid];
-      if(!cacheDoc[fid]) cacheDoc[fid] = await PDFDocument.load(f.bytes, { ignoreEncryption:true });
+      if(!cacheDoc[fid]) cacheDoc[fid] = await PDFDocument.load(bytesSalida(f), { ignoreEncryption:true });
       const items = Object.entries(porArchivo[fid]);
       const embs = await doc.embedPages(items.map(([k,it])=>cacheDoc[fid].getPage(it.p.pidx)), items.map(([k,it])=>({ left:it.bb[0], bottom:it.bb[1], right:it.bb[2], top:it.bb[3] })));
       items.forEach(([k], i)=>{ cacheEmb[k] = embs[i]; });

@@ -11,11 +11,13 @@ Programa pequeño que corre en el PC de diseño (Windows) y le sirve a las herra
   * Guarda en el disco lo que generan las herramientas (montajes, JPG del plotter) y calcula el
     nombre consecutivo del día ("17 octubre", "B 17 octubre", ...).
   * (v1.1) Optimiza PDF pesados: copia con las imágenes a 300 ppp para la prueba de impresión (PyMuPDF).
+  * (v1.2) "Optimización de resolución" de Montajes: recibe el PDF del diseño y devuelve la copia con las
+    fotos a 300 ppp, sin guardar nada en el disco (carpeta temporal que se borra al terminar).
 
 El resto solo usa la biblioteca estándar de Python (PyMuPDF solo hace falta para optimizar PDF).
 Solo escucha en 127.0.0.1 (este mismo computador) y solo atiende a las páginas del ERP.
 """
-import json, os, re, shutil, sys, time, threading, traceback
+import json, os, re, shutil, sys, tempfile, time, threading, traceback
 
 try:   # la consola de Windows puede no soportar todos los caracteres: nunca debe fallar una acción por un mensaje
     sys.stdout.reconfigure(errors="replace"); sys.stderr.reconfigure(errors="replace")
@@ -24,7 +26,7 @@ except Exception:
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs, unquote
 
-VERSION = "1.1"
+VERSION = "1.2"
 CARPETA_PROGRAMA = os.path.dirname(os.path.abspath(__file__))
 ARCHIVO_CONFIG = os.path.join(CARPETA_PROGRAMA, "config.json")
 MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
@@ -175,6 +177,57 @@ def optimizador_disponible():
         return False
 
 
+_DEVICE = {1: "/DeviceGray", 3: "/DeviceRGB", 4: "/DeviceCMYK"}
+
+
+def reducir_imagenes_sin_perdida(doc, ppp=PPP_DEFECTO):
+    """v1.2 (Conde 2026-12-03, Montajes > Optimización de resolución: "no perder calidad pero sí bajar el peso").
+    Diferente de optimizar_pdf (prueba de impresión), que recomprime TODO a JPG:
+      * Solo se tocan las fotos SIN pérdida (Flate: así guarda Illustrator las imágenes) que pasan de ppp×1,5 (450): se bajan a `ppp`
+        exactos (bicúbica) y se guardan otra vez SIN pérdida. Las de 450 ppp o menos, las de 1 bit y los JPG NO se tocan
+        (probado 2026-12-03: MuPDF altera los colores al recomprimir JPG en CMYK).
+      * MuPDF etiqueta las imágenes que reescribe con SUS perfiles (Artifex SWOP/sRGB/Gray). Se devuelven a DeviceCMYK/RGB/Gray:
+        los valores de tinta son los mismos, y así la RIP no las convierte con un perfil que el diseño no traía.
+    Probado con un calendario de 621 MB (CMYK): 463 MB, mismos promedios de C, M, Y y K en cada foto."""
+    import fitz
+    mupdf = fitz.mupdf
+    perfiles_previos = set()
+    for x in range(1, doc.xref_length()):
+        try:
+            if doc.xref_is_stream(x) and doc.xref_get_key(x, "N")[0] == "int":
+                perfiles_previos.add(x)
+        except Exception:
+            pass
+    o = mupdf.PdfImageRewriterOptions()
+    for pre in ("color_lossless", "gray_lossless"):
+        setattr(o, pre + "_image_subsample_method", mupdf.FZ_SUBSAMPLE_BICUBIC)
+        setattr(o, pre + "_image_subsample_threshold", int(ppp * 1.5))
+        setattr(o, pre + "_image_subsample_to", int(ppp))
+        setattr(o, pre + "_image_recompress_method", mupdf.FZ_RECOMPRESS_LOSSLESS)
+    mupdf.pdf_rewrite_images(fitz._as_pdf_document(doc), o)
+    es_artifex = {}
+    for x in range(1, doc.xref_length()):
+        try:
+            if doc.xref_get_key(x, "Subtype")[1] != "/Image":
+                continue
+            t, v = doc.xref_get_key(x, "ColorSpace")
+            if t == "xref":
+                v = doc.xref_object(int(v.split()[0]), compressed=True)
+            if "ICCBased" not in v:
+                continue
+            ref = int(v.replace("[", " ").replace("]", " ").split()[1])
+            if ref in perfiles_previos:
+                continue                      # perfil que ya traía el diseño: no se toca
+            if ref not in es_artifex:
+                es_artifex[ref] = b"Artifex" in doc.xref_stream(ref)[:4096]
+            if es_artifex[ref]:
+                n = int(doc.xref_get_key(ref, "N")[1])
+                if n in _DEVICE:
+                    doc.xref_set_key(x, "ColorSpace", _DEVICE[n])
+        except Exception:
+            pass
+
+
 def optimizar_pdf(rel, ppp=PPP_DEFECTO, calidad=CALIDAD_DEFECTO, umbral=UMBRAL_OPTIMIZAR):
     """Devuelve {ok, optimizado, ruta (relativa a la raíz, la que debe leerse), bytes_antes, bytes_despues, cache, motivo}."""
     origen = ruta_segura(rel)
@@ -261,7 +314,7 @@ class Manejador(BaseHTTPRequestHandler):
             self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
             self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Tactical, Range")
             self.send_header("Access-Control-Allow-Private-Network", "true")
-            self.send_header("Access-Control-Expose-Headers", "Content-Range, Accept-Ranges, Content-Length")
+            self.send_header("Access-Control-Expose-Headers", "Content-Range, Accept-Ranges, Content-Length, X-Bytes-Antes")
             self.send_header("Access-Control-Max-Age", "600")
 
     def responder_json(self, datos, codigo=200):
@@ -355,6 +408,8 @@ class Manejador(BaseHTTPRequestHandler):
             if metodo == "POST" and ruta == "/optimizar":
                 return self.responder_json(optimizar_pdf(q.get("ruta"), q.get("ppp") or PPP_DEFECTO, q.get("calidad") or CALIDAD_DEFECTO,
                                                          int(q["umbralMb"]) * 1048576 if q.get("umbralMb") else UMBRAL_OPTIMIZAR))
+            if metodo == "POST" and ruta == "/optimizar-subido":
+                return self.optimizar_subido(q)
             self.error(404, "No existe esa opción.")
         except PermissionError as e:
             self.error(403, str(e))
@@ -363,6 +418,49 @@ class Manejador(BaseHTTPRequestHandler):
         except Exception as e:
             traceback.print_exc()
             self.error(500, "Error en la estación de diseño: %s" % e)
+
+    def optimizar_subido(self, q):
+        """v1.2 (Conde 2026-12-03, Montajes > "Optimización de resolución"): "que al hacer el montaje para digital o lito se ajuste la
+        calidad de las imágenes buscando no perder calidad pero sí bajar el peso del archivo montado". Recibe el PDF del diseño y
+        devuelve la copia con las fotos de más de ppp×1,5 bajadas a `ppp` (ver reducir_imagenes_sin_perdida); texto, vectores, tintas
+        y CMYK no se tocan. Nada queda guardado: todo pasa por una carpeta temporal que se borra al terminar. Si ahorra menos del 3 %,
+        responde JSON optimizado=false (se usa el original)."""
+        carpeta = tempfile.mkdtemp(prefix="tactical_optimizar_")
+        try:
+            origen, destino = os.path.join(carpeta, "original.pdf"), os.path.join(carpeta, "optimizado.pdf")
+            antes = self.recibir_a_archivo(origen)      # se lee el cuerpo completo antes de cualquier error
+            if not optimizador_disponible():
+                raise ValueError("Falta actualizar PyMuPDF para optimizar: abre instalar.bat de la estación de diseño.")
+            ppp = max(100, min(600, int(q.get("ppp") or PPP_DEFECTO)))
+            with _turno_optimizar:
+                import fitz
+                t0 = time.time()
+                print("[..] Optimizando diseño de Montajes (%.0f MB) a %d ppp…" % (antes / 1048576, ppp))
+                doc = fitz.open(origen, filetype="pdf")
+                try:
+                    if doc.needs_pass:
+                        raise ValueError("El PDF tiene contraseña: no se puede optimizar.")
+                    reducir_imagenes_sin_perdida(doc, ppp)
+                    doc.ez_save(destino)
+                finally:
+                    doc.close()
+            despues = os.path.getsize(destino)
+            if despues >= antes * 0.97:
+                print("[OK] Ya estaba a una resolución razonable (no se cambia).")
+                return self.responder_json({"ok": True, "optimizado": False, "bytes_antes": antes, "bytes_despues": despues,
+                                            "motivo": "ya estaba a una resolución razonable"})
+            print("[OK] Optimizado: %.1f MB -> %.1f MB  (%.0f s)" % (antes / 1048576, despues / 1048576, time.time() - t0))
+            self.send_response(200)
+            self.cabeceras_cors()
+            self.send_header("Content-Type", "application/pdf")
+            self.send_header("Content-Length", str(despues))
+            self.send_header("X-Bytes-Antes", str(antes))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            with open(destino, "rb") as f:
+                shutil.copyfileobj(f, self.wfile, 1024 * 1024)
+        finally:
+            shutil.rmtree(carpeta, ignore_errors=True)
 
     # ---------- opciones ----------
     def estado(self):
@@ -373,6 +471,7 @@ class Manejador(BaseHTTPRequestHandler):
             "sistema": sys.platform, "python": sys.version.split()[0],
             "librerias": {"pymupdf": hay_libreria("fitz"), "pillow": hay_libreria("PIL")},
             "optimizador": optimizador_disponible(),   # ¿se pueden optimizar PDF pesados? (PyMuPDF reciente)
+            "optimizarSubido": True,                    # v1.2: /optimizar-subido (Montajes > Optimización de resolución)
         })
 
     def cambiar_config(self):

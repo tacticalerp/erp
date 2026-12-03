@@ -40,6 +40,22 @@ const tacticalEstacion = (function(){
   // Devuelve { ok, optimizado, ruta (la que debe leerse), bytes_antes, bytes_despues, cache, motivo }. Puede tardar minutos con PDF de cientos de MB.
   E.optimizar = (ruta, ppp, umbralMb)=>llamar('/optimizar?ruta='+encodeURIComponent(ruta||'')+'&ppp='+encodeURIComponent(ppp||300)+(umbralMb!=null ? '&umbralMb='+encodeURIComponent(umbralMb) : ''), { method:'POST' }, 1800000);
   E.puedeOptimizar = ()=>!!(E.conectada && E.info && E.info.optimizador);
+  // Conde 2026-12-03 (estación v1.2): Montajes > "Optimización de resolución". Manda los bytes del PDF y recibe la copia con las fotos a
+  // `ppp` (texto, vectores y CMYK intactos); nada queda guardado en el PC. -> { ok, optimizado, bytes (Uint8Array), bytesAntes, bytesDespues, motivo, error }
+  E.puedeOptimizarSubido = ()=>!!(E.conectada && E.info && E.info.optimizador && E.info.optimizarSubido);
+  E.optimizarSubido = async function(bytes, ppp){
+    const ctl = new AbortController(); const t = setTimeout(()=>ctl.abort(), 1800000);
+    try{
+      const r = await fetch(BASE + '/optimizar-subido?ppp=' + encodeURIComponent(ppp || 300), { method:'POST', body: new Blob([bytes]), headers:{ 'Content-Type':'application/octet-stream' }, signal: ctl.signal });
+      if((r.headers.get('Content-Type') || '').indexOf('application/pdf') === 0){
+        const out = new Uint8Array(await r.arrayBuffer());
+        return { ok:true, optimizado:true, bytes: out, bytesAntes: Number(r.headers.get('X-Bytes-Antes')) || bytes.length, bytesDespues: out.length };
+      }
+      const d = await r.json().catch(()=>({ ok:false, error:'respuesta no válida' }));
+      return { ok: !!d.ok, optimizado:false, bytesAntes: d.bytes_antes, bytesDespues: d.bytes_despues, motivo: d.motivo, error: d.error };
+    } catch(e){ return { ok:false, error: e.name==='AbortError' ? 'la estación no respondió a tiempo' : 'la estación de diseño no está conectada' }; }
+    finally{ clearTimeout(t); }
+  };
   E.config = ()=>llamar('/config');
   E.cambiarConfig = (raiz, plotter)=>postJson('/config', { raiz, plotter });
 

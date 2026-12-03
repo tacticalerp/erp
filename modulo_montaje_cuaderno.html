@@ -1907,11 +1907,16 @@ async function pdfBlob(){
    entrega el primero que cabe. Nivel 1: vector + fotos reducidas a lo que necesita su tamaño impreso (200 ppp). Nivel 2: además las páginas de PDF MÁS PESADAS pasan a
    imagen (150 ppp), solo las necesarias, las livianas (texto) siguen en vector. Nivel 3: más agresivo (fotos 100 ppp, páginas pesadas 110 ppp). Si ni así cabe, se entrega
    el más liviano y se avisa. */
+/* Conde 2026-12-03: "el programa de montajes me está convirtiendo en imagen y el original es vector en Illustrator" (calendario; mensaje "páginas pesadas
+   pasadas a imagen"). Pasar la página ENTERA a imagen volvía píxeles el texto. El peso casi siempre lo ponen las FOTOS que trae el PDF por dentro, así que
+   ahora los niveles 2 y 3 reducen solo esas fotos (aligerarPpi: 150 / 100 ppp según el tamaño en que se imprime la página) y el texto y los vectores
+   siguen en vector. Pasar páginas a imagen queda como ÚLTIMO recurso (nivel 4), solo si aun así no cabe, y se avisa. */
 const LIMITE_PDF_MB = 10;
 const NIVELES_PDF = [
-  { ppiFoto:200, rasterPpi:0,   objetivo:1,   texto:'fotos a 200 ppp' },
-  { ppiFoto:150, rasterPpi:150, objetivo:0.9, texto:'fotos a 150 ppp y páginas pesadas a imagen de 150 ppp' },
-  { ppiFoto:100, rasterPpi:110, objetivo:0.6, texto:'fotos a 100 ppp y páginas pesadas a imagen de 110 ppp' }
+  { ppiFoto:200, aligerarPpi:0,   rasterPpi:0,   objetivo:1,   texto:'fotos a 200 ppp' },
+  { ppiFoto:150, aligerarPpi:150, rasterPpi:0,   objetivo:1,   texto:'fotos (también las de dentro de los PDF) a 150 ppp' },
+  { ppiFoto:100, aligerarPpi:100, rasterPpi:0,   objetivo:1,   texto:'fotos (también las de dentro de los PDF) a 100 ppp' },
+  { ppiFoto:100, aligerarPpi:100, rasterPpi:110, objetivo:0.9, texto:'fotos a 100 ppp y páginas más pesadas a imagen de 110 ppp' }
 ];
 async function armarPdfConPiezas(piezas, png, cv, nivel, tamVector, msg, intento, total){
   const PL = window.PDFLib;
@@ -1919,17 +1924,18 @@ async function armarPdfConPiezas(piezas, png, cv, nivel, tamVector, msg, intento
   const out = await PL.PDFDocument.create();
   const pg = out.addPage([Wp, Hp]);
   pg.drawRectangle({ x:0, y:0, width:Wp, height:Hp, color:PL.rgb(1,1,1) });
-  const opc = { ppiFoto: nivel.ppiFoto, rasterPpi: nivel.rasterPpi, rasterPaginas: null };
+  const opc = { ppiFoto: nivel.ppiFoto, aligerarPpi: nivel.aligerarPpi, rasterPpi: nivel.rasterPpi, rasterPaginas: null,
+    alProgreso: t => { if(msg) msg.textContent = t + (total > 1 ? ' (intento ' + intento + ' de ' + total + ')' : ''); } };
   const fab = fabricaPiezasOriginales(out, opc);
   const caja = p => ({ x:p.x*k, y:Hp - (p.y + p.h)*k, w:p.w*k, h:p.h*k });
   if(nivel.rasterPpi && tamVector){
-    // Elegir cuáles páginas de PDF pasan a imagen: las más pesadas, hasta que el peso estimado quepa en el objetivo
-    if(msg) msg.textContent = 'El PDF pasa de ' + LIMITE_PDF_MB + ' MB: buscando las páginas más pesadas… (intento ' + intento + ' de ' + total + ')';
+    // Último recurso: elegir cuáles páginas de PDF pasan a imagen (las más pesadas, ya con sus fotos reducidas), hasta que el peso estimado quepa
+    if(msg) msg.textContent = 'El PDF sigue pasando de ' + LIMITE_PDF_MB + ' MB: buscando las páginas más pesadas… (intento ' + intento + ' de ' + total + ')';
     const unicas = new Map();
     for(const p of piezas){
       const f = p.it.fuente; if(!f || f.tipo !== 'pdf') continue;
       const clave = 'pdf:' + (f.url || p.it.archivo) + '#' + f.pagina;
-      if(!unicas.has(clave)) unicas.set(clave, { clave, p, peso: await fab.pesoPagina(p.it) });
+      if(!unicas.has(clave)) unicas.set(clave, { clave, p, peso: await fab.pesoPagina(p.it, { box:caja(p), fit:p.fit }) });
     }
     const lista = [...unicas.values()].sort((a, b) => b.peso - a.peso);
     let estimado = tamVector; const elegidas = new Set();
@@ -1967,7 +1973,7 @@ async function pdfBlobVectorial(msg){
   let r = null, nivelUsado = 0, tamVector = 0;
   for(let n = 0; n < NIVELES_PDF.length; n++){
     r = await armarPdfConPiezas(piezas, png, cv, NIVELES_PDF[n], tamVector, msg, n + 1, NIVELES_PDF.length);
-    nivelUsado = n; if(n === 0) tamVector = r.blob.size;
+    nivelUsado = n; tamVector = r.blob.size;      // el nivel siguiente parte del peso que dio este
     if(r.blob.size <= limite) break;
   }
   const { blob, cuenta } = r, mb = (blob.size / 1048576).toFixed(1);
@@ -1975,7 +1981,8 @@ async function pdfBlobVectorial(msg){
   if(cuenta.vector) partes.push(cuenta.vector + ' pieza(s) en vector');
   if(cuenta.foto) partes.push(cuenta.foto + ' foto(s) a su resolución original');
   if(cuenta.reducida) partes.push(cuenta.reducida + ' foto(s) reducida(s) a lo que necesita su tamaño impreso');
-  if(cuenta.raster) partes.push(cuenta.raster + ' página(s) pesada(s) pasadas a imagen');
+  if(cuenta.internas) partes.push(cuenta.internas + ' foto(s) de dentro de los PDF reducidas a ' + NIVELES_PDF[nivelUsado].aligerarPpi + ' ppp (el texto y los vectores siguen nítidos)');
+  if(cuenta.raster) partes.push('⚠ ' + cuenta.raster + ' página(s) muy pesada(s) pasadas a imagen (su texto se ve en píxeles)');
   if(cuenta.previa) partes.push(cuenta.previa + ' con la imagen de la vista previa (vuelve a cargar el archivo del cliente para tener el vector)');
   blob.resumen = 'PDF listo (' + mb + ' MB, máximo ' + LIMITE_PDF_MB + '). ' + (partes.length ? partes.join(', ') + '.' : '');
   if(blob.size > limite){ blob.respaldo = true; blob.resumen += ' ATENCIÓN: sigue pasando de ' + LIMITE_PDF_MB + ' MB aun con la mayor reducción; revisa si cargaste archivos muy pesados o demasiadas páginas.'; }
@@ -2375,7 +2382,7 @@ function fabricaPiezasOriginales(out, opc){
   opc = opc || {};
   const PL = window.PDFLib;
   const cacheDocs = new Map(), cacheEmb = new Map(), pdfjsDocs = new Map();
-  const cuenta = { vector:0, foto:0, previa:0, reducida:0, raster:0 };
+  const cuenta = { vector:0, foto:0, previa:0, reducida:0, raster:0, internas:0 };
   const optimizados = new Map(), avisos = [];
   const nombreDe = fuente => decodeURIComponent(String(fuente.ruta || fuente.url || 'archivo').split('/').pop().split('?').pop().replace(/^ruta=.*%2F/i, ''));
   // Con la estación de diseño conectada, un PDF pesado se lee desde su COPIA OPTIMIZADA (imágenes a opc.ppiPdf ppp, vectores y texto intactos); el original no se toca.
@@ -2455,8 +2462,75 @@ function fabricaPiezasOriginales(out, opc){
     const r = { tipo:'imagen', obj:emb, w:emb.width, h:emb.height, recorte:true, clase:'raster' };
     cacheEmb.set(clave, r); return r;
   }
+  /* Fotos DENTRO de una página de PDF/.ai reducidas a opc.aligerarPpi (Conde 2026-12-03: el texto y los vectores NO se tocan; antes la página entera pasaba
+     a imagen). Cada foto se redibuja con pdf.js (sabe leer CMYK, Lab, paletas, predictores, decodificaciones…) al tamaño justo y vuelve al mismo lugar
+     del PDF como JPG RGB, conservando su máscara de transparencia (SMask). Como no se sabe a qué tamaño va cada foto dentro de la página, se supone que
+     puede ocupar la página entera (nunca queda por debajo de los ppp pedidos). Solo para el PDF del cliente (vista en pantalla), no para imprimir.
+     Las fotos chicas, las de 1 bit, las máscaras y las que tienen máscara por color (/Mask) se dejan como están. */
+  const aligeradas = new Set(), fotosHechas = new Set();
+  async function aligerarPagina(src, pg, it, ctx, claveDoc){
+    const pdfjs = window.pdfjsLib;
+    if(!opc.aligerarPpi || !ctx || !pdfjs) return;
+    const clavePg = String(claveDoc) + '#' + it.fuente.pagina;
+    if(aligeradas.has(clavePg)) return; aligeradas.add(clavePg);
+    const { PDFName, PDFDict, PDFRef, PDFRawStream, PDFNumber, PDFBool } = PL;
+    const N = s => PDFName.of(s);
+    const cb = pg.getCropBox();
+    const d = dimsColocacion(cb.width, cb.height, ctx.box, ctx.fit, it.recorte || { x0:0, x1:1 });
+    const ladoMax = Math.max(16, Math.ceil(Math.max(cb.width, cb.height) * d.k / 72 * opc.aligerarPpi));
+    const num = v => (v instanceof PDFNumber) ? v.asNumber() : 0;
+    const vistos = new Set();
+    async function reducir(ref, obj){
+      const dic = obj.dict;
+      const im = dic.lookup(N('ImageMask'));
+      if(im instanceof PDFBool && im.asBoolean()) return;
+      if(dic.get(N('Mask'))) return;
+      const W = num(dic.lookup(N('Width'))), H = num(dic.lookup(N('Height'))), bpc = num(dic.lookup(N('BitsPerComponent')));
+      if(!W || !H || (bpc && bpc < 8)) return;
+      if(Math.max(W, H) <= ladoMax * 1.15 || obj.contents.length < 120000) return;
+      const fct = ladoMax / Math.max(W, H), tw = Math.max(1, Math.round(W * fct)), th = Math.max(1, Math.round(H * fct));
+      // PDF de una sola página con solo esa foto (sin su máscara: la máscara sigue en el original)
+      const tmp = await PL.PDFDocument.create();
+      const clon = obj.clone(); clon.dict.delete(N('SMask'));
+      const refTmp = tmp.context.register(PL.PDFObjectCopier.for(src.context, tmp.context).copy(clon));
+      const hoja = tmp.addPage([tw, th]);
+      hoja.node.setXObject(N('Im0'), refTmp);
+      hoja.pushOperators(PL.pushGraphicsState(), PL.concatTransformationMatrix(tw, 0, 0, th, 0, 0), PL.drawObject('Im0'), PL.popGraphicsState());
+      const docJs = await pdfjs.getDocument({ data: await tmp.save() }).promise;
+      try{
+        const pag = await docJs.getPage(1), vp = pag.getViewport({ scale:1 });
+        const c = document.createElement('canvas'); c.width = tw; c.height = th;
+        const cx = c.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, tw, th);
+        await pag.render({ canvasContext:cx, viewport:vp }).promise;
+        const jpg = new Uint8Array(await (await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.85))).arrayBuffer());
+        if(jpg.length >= obj.contents.length * 0.8) return;          // casi no ahorra: se deja la original
+        const nueva = src.context.stream(jpg, { Type:'XObject', Subtype:'Image', Width:tw, Height:th, ColorSpace:'DeviceRGB', BitsPerComponent:8, Filter:'DCTDecode' });
+        const sm = dic.get(N('SMask')); if(sm) nueva.dict.set(N('SMask'), sm);
+        src.context.assign(ref, nueva);
+        cuenta.internas++;
+      } finally { docJs.destroy(); }
+    }
+    async function recorrer(recursos, nivel){
+      if(!(recursos instanceof PDFDict) || nivel > 6) return;
+      const xo = recursos.lookup(N('XObject'));
+      if(!(xo instanceof PDFDict)) return;
+      for(const [, valor] of xo.entries()){
+        if(!(valor instanceof PDFRef)) continue;
+        const k = valor.toString(); if(vistos.has(k)) continue; vistos.add(k);
+        const obj = src.context.lookup(valor);
+        if(!(obj instanceof PDFRawStream)) continue;
+        const sub = obj.dict.lookup(N('Subtype'));
+        if(sub === N('Form')){ await recorrer(obj.dict.lookup(N('Resources')), nivel + 1); continue; }
+        if(sub !== N('Image') || fotosHechas.has(String(claveDoc) + ':' + k)) continue;
+        fotosHechas.add(String(claveDoc) + ':' + k);
+        if(opc.alProgreso) opc.alProgreso('Reduciendo las fotos de ' + (it.nombre || 'el archivo') + ' (el texto y los vectores quedan en vector)…');
+        try{ await reducir(valor, obj); } catch(e){ console.warn('No se pudo reducir una foto de', it.nombre, '-', e.message || e); }
+      }
+    }
+    await recorrer(pg.node.Resources(), 0);
+  }
   // Cuánto pesa una página de PDF original si va en vector (se mide metiéndola sola en un PDF; sirve para decidir cuáles pasar a imagen)
-  async function pesoPagina(it){
+  async function pesoPagina(it, ctx){
     const f = it.fuente; if(!f || f.tipo !== 'pdf') return 0;
     const clave = 'peso:' + (f.url || it.archivo) + '#' + f.pagina;
     if(cacheEmb.has(clave)) return cacheEmb.get(clave);
@@ -2465,6 +2539,7 @@ function fabricaPiezasOriginales(out, opc){
       let src = cacheDocs.get(claveDoc);
       if(!src){ const b = await bytesDe(f); if(!b) return 0; src = await PL.PDFDocument.load(b, { ignoreEncryption:true, updateMetadata:false }); cacheDocs.set(claveDoc, src); }
       const pg = src.getPage(f.pagina - 1), cb = pg.getCropBox();
+      await aligerarPagina(src, pg, it, ctx, claveDoc);   // con las fotos ya reducidas (si este nivel las reduce)
       const tmp = await PL.PDFDocument.create();
       const emb = await tmp.embedPage(pg, { left:cb.x, bottom:cb.y, right:cb.x + cb.width, top:cb.y + cb.height });
       tmp.addPage([cb.width, cb.height]).drawPage(emb);
@@ -2483,6 +2558,7 @@ function fabricaPiezasOriginales(out, opc){
         if(!src){ const b = await bytesDe(f); if(!b) throw new Error('sin bytes'); src = await PL.PDFDocument.load(b, { ignoreEncryption:true, updateMetadata:false }); cacheDocs.set(claveDoc, src); }
         const pg = src.getPage(f.pagina - 1);
         if(((pg.getRotation().angle % 360) + 360) % 360 !== 0) throw new Error('página rotada');
+        await aligerarPagina(src, pg, it, ctx, claveDoc);
         const cb = pg.getCropBox();
         const emb = await out.embedPage(pg, { left:cb.x, bottom:cb.y, right:cb.x + cb.width, top:cb.y + cb.height });
         const r = { tipo:'pagina', obj:emb, w:cb.width, h:cb.height, recorte:true, clase:'vector' };
