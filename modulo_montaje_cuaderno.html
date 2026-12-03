@@ -18,13 +18,13 @@
   header p{margin:2px 0 0;font-size:12.5px;color:#cbd8e8;}
   .nav-btn-hub{background:#cc0000;color:#fff;border:none;padding:8px 16px;border-radius:4px;font-weight:bold;cursor:pointer;font-size:0.9rem;margin-left:auto;}
   main{padding:16px;max-width:1600px;margin:0 auto;}
-  main.layout{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px;align-items:start;}
+  main.layout .fila-sup{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px;align-items:start;margin-bottom:16px;}
   .col-izq,.col-der{min-width:0;}
   .col-der{position:sticky;top:10px;max-height:calc(100vh - 20px);overflow:auto;}
   .col-der .panel{margin-bottom:0;}
   #lienzoWrap{max-height:calc(100vh - 230px);}
   .abajo{grid-column:1 / -1;}
-  @media(max-width:1100px){ main.layout{grid-template-columns:1fr;} .col-der{position:static;max-height:none;} #lienzoWrap{max-height:none;} }
+  @media(max-width:1100px){ main.layout .fila-sup{grid-template-columns:1fr;} .col-der{position:static;max-height:none;} #lienzoWrap{max-height:none;} }
   .res{font-weight:600;font-size:12px;color:#475569;margin-left:auto;text-align:right;}
   .panel h2 .res{margin-left:10px;font-weight:600;}
   .res.mal{color:#b91c1c;}
@@ -99,7 +99,7 @@
   #lienzoWrap{background:#fff;border:1px solid var(--border);border-radius:6px;overflow:auto;}
   #lienzo{display:block;width:100%;height:auto;cursor:zoom-in;}
   /* Conde 2026-12-02: vista ancha = se oculta el formulario y la vista previa ocupa todo el ancho (letra más grande) */
-  main.layout.vista-ancha{grid-template-columns:minmax(0,1fr);}
+  main.layout.vista-ancha .fila-sup{grid-template-columns:minmax(0,1fr);}
   main.layout.vista-ancha .col-izq{display:none;}
   #guardados .fila{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid #c5cdd8;font-size:13px;}
   #guardados a{color:var(--azul);font-weight:700;}
@@ -114,6 +114,7 @@
   <button class="nav-btn-hub" style="margin-left:0" onclick="location.href='TACTICAL_ERP_HUB.html'">Volver al Hub</button>
 </header>
 <main class="layout">
+<div class="fila-sup">   <!-- Conde 2026-12-03: la vista previa (sticky) se metía encima del paso 5; dentro de esta fila se detiene al final de los pasos 1-4 -->
 
 <section class="col-izq">
 
@@ -306,6 +307,7 @@
   <div id="lienzoWrap"><canvas id="lienzo" ondblclick="abrirLupaMontaje()" title="Doble clic para verla en pantalla completa"></canvas></div>
 </div>
 </aside>
+</div>
 
 <div class="abajo">
   <details class="acc panel">
@@ -981,7 +983,7 @@ async function leerPaginasPdf(pdf, nombre, colores, prog, fuente){
     const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0,0,cv.width,cv.height);
     await pag.render({ canvasContext:cx, viewport:vp }).promise;
     const dataUrl = cv.toDataURL('image/jpeg', 0.88);
-    agregarAlPool({ nombre: pdf.numPages>1 ? `${nombre} · pág ${n}` : nombre, archivo:nombre, dataUrl, w:cv.width, h:cv.height,
+    await agregarAlPool({ nombre: pdf.numPages>1 ? `${nombre} · pág ${n}` : nombre, archivo:nombre, dataUrl, w:cv.width, h:cv.height,
       cmW: v1.width/72*2.54, cmH: v1.height/72*2.54, esPdf:true, color: colores ? colores[n-1] : null, img: await cargarImagen(dataUrl),
       fuente: fuente ? Object.assign({}, fuente, { pagina:n }) : null });   // original para la prueba de impresión (vector, sin perder calidad)
     nuevos++;
@@ -1013,7 +1015,7 @@ async function ingerirArchivos(files){
         const cx = cv.getContext('2d'); cx.fillStyle='#fff'; cx.fillRect(0,0,cv.width,cv.height); cx.drawImage(im,0,0,cv.width,cv.height);
         const dataUrl = cv.toDataURL('image/jpeg', 0.9);
         URL.revokeObjectURL(url);
-        agregarAlPool({ nombre:f.name, archivo:f.name, dataUrl, w:cv.width, h:cv.height, pxOrigW:im.naturalWidth, pxOrigH:im.naturalHeight,
+        await agregarAlPool({ nombre:f.name, archivo:f.name, dataUrl, w:cv.width, h:cv.height, pxOrigW:im.naturalWidth, pxOrigH:im.naturalHeight,
           cmW:null, cmH:null, esPdf:false, color: colorImg, img: await cargarImagen(dataUrl),
           fuente: { tipo:'img', blob:f, ext } });   // foto original (resolución completa) para la prueba de impresión
         nuevos++;
@@ -1026,10 +1028,43 @@ async function ingerirArchivos(files){
     }
   }
   const nRgb = S.pool.filter(p=>p.color && p.color.rgb).length;
-  prog.textContent = nuevos ? `Listo: ${nuevos} página(s) cargadas.` + (nRgb ? ` ⚠ ${nRgb} con colores RGB (marcadas en rojo).` : '') : '';
+  const rec = RECONECTADAS; RECONECTADAS = 0;
+  const falta = faltanOriginales();
+  prog.textContent = nuevos ? `Listo: ${nuevos} página(s) cargadas.` + (rec ? ` ${rec} cuadro(s) del proyecto reconectados a su archivo original (el PDF sale en vector).` : '')
+    + (falta && rec ? ` Aún faltan ${falta} página(s) sin su original.` : '') + (nRgb ? ` ⚠ ${nRgb} con colores RGB (marcadas en rojo).` : '') : '';
   renderPool(); renderSlots(); dibujarMontaje();
 }
-function agregarAlPool(it){ it.id = nuevoId(); S.pool.push(it); }
+async function agregarAlPool(it){
+  if(it.fuente && await reconectarOriginal(it)) return;
+  it.id = nuevoId(); S.pool.push(it);
+}
+/* Conde 2026-12-03: el proyecto guardado (.montaje.json) y la copia de la nube llevan solo las miniaturas, no los archivos originales; con eso el
+   "Descargar PDF" salía en imagen (calendario de Illustrator en píxeles). Si se vuelve a cargar el mismo archivo (mismo nombre y misma proporción),
+   se RECONECTA a los cuadros que ya lo usan (también a sus mitades si se dividió) en vez de agregarse repetido, y el PDF vuelve a salir en vector. */
+let RECONECTADAS = 0;
+async function reconectarOriginal(nuevo){
+  const pref = nuevo.nombre + ' (';
+  const asp = nuevo.w / nuevo.h;
+  const cand = S.pool.filter(p => !p.fuente && p.archivo === nuevo.archivo && (p.nombre === nuevo.nombre || String(p.nombre).startsWith(pref)));
+  const iguales = cand.filter(p => { const sp = p.recorte ? (p.recorte.x1 - p.recorte.x0) : 1; return Math.abs((p.w / sp / p.h) / asp - 1) < 0.03; });
+  if(!iguales.length) return false;
+  for(const p of iguales){
+    p.fuente = nuevo.fuente; p.color = nuevo.color;
+    if(nuevo.pxOrigW){ const sp = p.recorte ? (p.recorte.x1 - p.recorte.x0) : 1; p.pxOrigW = Math.round(nuevo.pxOrigW * sp); p.pxOrigH = nuevo.pxOrigH; }
+    if(!p.recorte){ Object.assign(p, { dataUrl:nuevo.dataUrl, img:nuevo.img, w:nuevo.w, h:nuevo.h, cmW:nuevo.cmW, cmH:nuevo.cmH }); }
+    else {   // mitad de una página dividida: se recorta la miniatura nueva por el mismo lugar
+      const x0 = Math.round(p.recorte.x0 * nuevo.w), ancho = Math.max(1, Math.round((p.recorte.x1 - p.recorte.x0) * nuevo.w));
+      const cv = document.createElement('canvas'); cv.width = ancho; cv.height = nuevo.h;
+      cv.getContext('2d').drawImage(nuevo.img, x0, 0, ancho, nuevo.h, 0, 0, ancho, nuevo.h);
+      p.dataUrl = cv.toDataURL('image/jpeg', 0.9); p.img = await cargarImagen(p.dataUrl); p.w = ancho; p.h = nuevo.h;
+      if(nuevo.cmW) p.cmW = nuevo.cmW * (p.recorte.x1 - p.recorte.x0);
+      if(nuevo.cmH) p.cmH = nuevo.cmH;
+    }
+  }
+  RECONECTADAS += iguales.length;
+  return true;
+}
+function faltanOriginales(){ return S.pool.filter(p => !p.fuente).length; }
 function limpiarArchivos(){
   if(!S.pool.length) return;
   if(!confirm('¿Quitar todos los archivos cargados? Los cuadros quedarán vacíos.')) return;
@@ -1983,8 +2018,9 @@ async function pdfBlobVectorial(msg){
   if(cuenta.reducida) partes.push(cuenta.reducida + ' foto(s) reducida(s) a lo que necesita su tamaño impreso');
   if(cuenta.internas) partes.push(cuenta.internas + ' foto(s) de dentro de los PDF reducidas a ' + NIVELES_PDF[nivelUsado].aligerarPpi + ' ppp (el texto y los vectores siguen nítidos)');
   if(cuenta.raster) partes.push('⚠ ' + cuenta.raster + ' página(s) muy pesada(s) pasadas a imagen (su texto se ve en píxeles)');
-  if(cuenta.previa) partes.push(cuenta.previa + ' con la imagen de la vista previa (vuelve a cargar el archivo del cliente para tener el vector)');
+  if(cuenta.previa) partes.unshift('⚠ ' + cuenta.previa + ' pieza(s) EN IMAGEN porque no está su archivo original (vuelve a cargar los .ai / PDF en el paso 2: se reconectan solos)');
   blob.resumen = 'PDF listo (' + mb + ' MB, máximo ' + LIMITE_PDF_MB + '). ' + (partes.length ? partes.join(', ') + '.' : '');
+  if(cuenta.previa || cuenta.raster) blob.respaldo = true;   // mensaje en naranja
   if(blob.size > limite){ blob.respaldo = true; blob.resumen += ' ATENCIÓN: sigue pasando de ' + LIMITE_PDF_MB + ' MB aun con la mayor reducción; revisa si cargaste archivos muy pesados o demasiadas páginas.'; }
   return blob;
 }
@@ -2006,6 +2042,10 @@ async function descargar(tipo){
   if(!confirmarFaltantes()) return;
   dibujarMontaje();
   if(tipo==='pdf'){
+    const usados = new Set(S.slots.map(s=>s.poolId).filter(Boolean));
+    const sinOriginal = S.pool.filter(p => usados.has(p.id) && !p.fuente).length;
+    if(sinOriginal && !confirm(sinOriginal + ' cuadro(s) del montaje no tienen su archivo original (un proyecto abierto trae solo miniaturas) y saldrían en IMAGEN, no en vector.\n\n'
+      + 'Para tenerlos en vector: Cancelar, volver a cargar en el paso 2 los .ai / PDF originales (se reconectan solos) y descargar de nuevo.\n\n¿Descargar así de todas formas?')) return;
     const msg = document.getElementById('msgGuardar'); msg.style.color = '#1e3a5f'; msg.textContent = 'Armando el PDF con los archivos originales…';
     const blob = await pdfBlobCliente(msg);
     bajar(blob, nombreArchivo()+'.pdf');
@@ -2050,7 +2090,8 @@ async function abrirProyecto(file){
     if(typeof uid !== 'undefined' && uid <= mx) uid = mx + 1;
     S.sel = null;
     volcarForm(); volcarAnillado(); cambiarModoSinReset(); renderAnillado(); renderTodo();
-    msg.style.color = '#1a7d3f'; msg.textContent = 'Proyecto abierto. Para cambiar una hoja: súbela en el paso 2 y arrástrala al cuadro que corresponde.';
+    msg.style.color = '#b45309';
+    msg.textContent = 'Proyecto abierto. ⚠ El proyecto guarda solo las miniaturas: para que el PDF salga en VECTOR, vuelve a cargar en el paso 2 los archivos originales (.ai / PDF / fotos) y se reconectan solos a sus cuadros. Para cambiar una hoja: súbela y arrástrala al cuadro que corresponde.';
   } catch(e){ console.error(e); msg.style.color = '#b91c1c'; msg.textContent = 'No se pudo abrir el proyecto: '+(e.message||e); }
 }
 // muestra u oculta los campos según el tipo de montaje, sin vaciar los cuadros
