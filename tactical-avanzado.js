@@ -763,6 +763,13 @@ function tacticalAvzFichaTecnica(p, r, reglas){
     // activas) se acomodan en 2 filas (2 + 1), con campos más grandes, en vez de 3 columnas
     // angostas en una sola fila.
     + '@media (max-width: 480px){ .tactical-avz-cant-fila{ flex-wrap:wrap; } .tactical-avz-cant-campo{ flex:1 1 48%; width:auto; min-width:0; font-size:16px; padding:9px 8px; } }'
+    // Conde 2026-12-03: "ajusta el espacio para varias cantidades" -- en calculadoras donde la
+    // Cantidad es un "campo chico" (100 px), las 3 cantidades quedaban de ~30 px y no se leía lo
+    // escrito ("1.0", "ej."). Con las otras cantidades abiertas el recuadro crece lo justo para
+    // ver 3 cifras de hasta 6 dígitos (100.000) cada una.
+    // (solo en las calculadoras con .campo en fila flex; en el Hub/Cuadernos la cantidad va en una grilla que ya es ancha)
+    + '.campo.tactical-avz-cant-abierta{ flex:0 1 300px !important; min-width:260px !important; max-width:100%; }'
+    + '@media (max-width: 480px){ .campo.tactical-avz-cant-abierta{ flex:1 1 100% !important; min-width:0 !important; } }'
     // Conde 2026-11-23: "quiero que el botón de whap para enviar cotizaciones por whapp esté en
     // todas las calculadoras para el formato de celular" -- el botón vive en el HTML de cada
     // calculadora (y de Cuadernos en el Hub), pero solo se muestra en celular: en pantalla
@@ -818,13 +825,23 @@ function tacticalAvzEnvolverCantidadesExtra(id2, id3){
   toggle.href = '#';
   toggle.className = 'tactical-avz-cant-toggle';
   toggle.style.cssText = 'display:inline-block; font-size:0.82rem; font-weight:600; color:var(--azul,#1e3a5f); text-decoration:none; margin:2px 0 10px; cursor:pointer;';
-  const sincronizarTexto = () => { toggle.textContent = fila.contains(el2) ? '✕ Quitar otras cantidades' : '+ Cotizar más Cantidades'; };
+  const sincronizarTexto = () => {
+    const abierta = fila.contains(el2);
+    toggle.textContent = abierta ? '✕ Quitar otras cantidades' : '+ Cotizar más Cantidades';
+    if(cont1 !== el1.parentElement) cont1.classList.toggle('tactical-avz-cant-abierta', abierta);
+  };
+  // Conde 2026-12-03: "cotizo 1.000, 5.000 y 10.000 y no toma las cifras" -- las cantidades 2 y 3
+  // solo entraban al volver a dar "Calcular". Si ya hay una cotización calculada, al cambiarlas (o
+  // al quitarlas) se recalcula sola y aparece/actualiza la tabla "Precios por cantidad".
+  const recalcularSiHay = () => { try{ if(tacticalCantEst().p) tacticalAvzRecalcular(); }catch(err){ console.warn('Recalcular cantidades', err); } };
+  [el2, el3].forEach(el => el.addEventListener('change', recalcularSiHay));
   toggle.addEventListener('click', e => {
     e.preventDefault();
     const abrir = !fila.contains(el2);
     if(abrir){ fila.appendChild(el2); fila.appendChild(el3); }
-    else { el2.value=''; el3.value=''; cont2.appendChild(el2); cont3.appendChild(el3); }
+    else { const habia = (el2.value||'').trim()!=='' || (el3.value||'').trim()!==''; el2.value=''; el3.value=''; cont2.appendChild(el2); cont3.appendChild(el3); if(habia) recalcularSiHay(); }
     sincronizarTexto();
+    if(abrir) el2.focus();
   });
   cont1.parentNode.insertBefore(toggle, cont1.nextSibling);
   const tieneValores = (el2.value||'').trim()!=='' || (el3.value||'').trim()!=='';
@@ -837,11 +854,16 @@ function tacticalAvzSincronizarCantidadesExtra(){
     if(!el2 || !el3) return;
     tacticalAvzEnvolverCantidadesExtra(id2, id3);   // por si esta página aún no las había envuelto
     if((el2.value||'').trim()==='' && (el3.value||'').trim()==='') return;
-    const cont2 = el2.closest('.campo') || el2.closest('.form-group') || el2.parentElement;
-    const cont3 = el3.closest('.campo') || el3.closest('.form-group') || el3.parentElement;
-    cont2.style.display = ''; cont3.style.display = '';
-    const toggle = cont2.previousElementSibling;
-    if(toggle && toggle.classList && toggle.classList.contains('tactical-avz-cant-toggle')) toggle.textContent = '✕ Quitar otras cantidades';
+    // las cantidades guardadas vuelven a la misma fila de la Cantidad principal (como al abrirlas a mano)
+    const el1 = document.getElementById(id2.replace(/2$/, ''));
+    const fila = el1 && el1.parentElement;
+    if(fila && fila.classList.contains('tactical-avz-cant-fila') && !fila.contains(el2)){
+      fila.appendChild(el2); fila.appendChild(el3);
+      const cont1 = fila.parentElement;
+      if(cont1) cont1.classList.add('tactical-avz-cant-abierta');
+      const toggle = cont1 && cont1.nextElementSibling;
+      if(toggle && toggle.classList && toggle.classList.contains('tactical-avz-cant-toggle')) toggle.textContent = '✕ Quitar otras cantidades';
+    }
   });
 }
 (function(){
