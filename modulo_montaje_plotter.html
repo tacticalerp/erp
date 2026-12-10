@@ -305,9 +305,30 @@ function renderCola(){
   const c = document.getElementById('cola'); if(!c) return;
   c.innerHTML = lista.length ? lista.map(r=>`<div class="colafila">${r.thumb_url?`<img src="${esc(r.thumb_url)}" alt="">`:'<div style="width:64px;height:64px;background:#e2e8f0;border-radius:4px"></div>'}
     <div class="info"><b>${esc(r.cliente||'Sin cliente')}</b>${r.ot?' · '+esc(r.ot):''}<br>${esc(r.forma||'')} · ${r.fichas||'?'} fichas · ${esc(r.medida||'')} cm · cantidad ${r.cantidad||1}</div>
-    <button class="btn mini" onclick="agregarDeCola('${r.id}')">Agregar al montaje</button></div>`).join('') : '<span class="hint">No hay rompecabezas pendientes del Kanban.</span>';
+    <div style="display:flex;flex-direction:column;gap:5px;align-items:stretch">
+      <button class="btn mini" onclick="agregarDeCola('${r.id}')">Agregar al montaje</button>
+      <button class="btn verde mini" title="Ya se imprimió (por fuera de esta herramienta): sale de la lista y en el Kanban la ficha queda como «Impresa»" onclick="colaYaImpresa('${r.id}')">Ya impresa</button>
+      <button class="btn rojo mini" title="Borrarla de la lista (se envió por error o ya no se necesita). La ficha del Kanban no se borra" onclick="colaQuitar('${r.id}')">Quitar</button>
+    </div></div>`).join('') : '<span class="hint">No hay rompecabezas pendientes del Kanban.</span>';
   const rr = document.getElementById('rCola'); if(rr) rr.textContent = lista.length ? `${lista.length} pendiente(s)` : '';
 }
+/* Conde 2026-12-10: rompecabezas que ya se imprimieron (sin pasar por el montaje de esta herramienta) seguían apareciendo como pendientes.
+   - «Ya impresa»: queda en la base como 'impreso' (historial) y en el Kanban la ficha muestra «Impresa». Es lo recomendado para lo que ya salió del plotter.
+   - «Quitar»: borra la fila de la cola (se mandó por error). En la ficha del Kanban vuelve a aparecer «Enviar a montaje». Solo actúa sobre filas aún 'pendiente'. */
+function textoColaFila(r){ return (r.cliente||'Sin cliente') + (r.ot ? ' · ' + r.ot : '') + '\n' + (r.forma ? r.forma + ' · ' : '') + (r.fichas||'?') + ' fichas · ' + (r.medida||'') + ' cm · cantidad ' + (r.cantidad||1); }
+async function colaCambiar(id, texto, accion){
+  const r = COLA.find(x=>x.id===id); if(!r) return;
+  if(!confirm(texto + '\n\n' + textoColaFila(r))) return;
+  try{
+    const q = tacticalSupabase.from('plotter_cola');
+    const { data, error } = await (accion==='quitar' ? q.delete() : q.update({ estado:'impreso' })).eq('id', id).eq('estado','pendiente').select('id');
+    if(error) throw error;
+    if(!data || !data.length) throw new Error('no se cambió ninguna fila (¿ya la movieron o no tienes permiso?)');
+    COLA = COLA.filter(x=>x.id!==id); renderCola();
+  } catch(e){ console.error(e); alert('No se pudo ' + (accion==='quitar' ? 'quitar' : 'marcar como impresa') + ': ' + (e.message||e)); cargarCola(); }
+}
+function colaYaImpresa(id){ return colaCambiar(id, '¿Este rompecabezas ya se imprimió?\nSale de esta lista y en el Kanban la ficha queda como «Impresa».', 'impresa'); }
+function colaQuitar(id){ return colaCambiar(id, '¿Quitar este rompecabezas de la lista?\nSe borra de la cola de montaje. La ficha del Kanban NO se borra (allá vuelve a aparecer «Enviar a montaje»).', 'quitar'); }
 function medirImagenUrl(url){ return new Promise(ok=>{ if(!url) return ok(null); const im = new Image(); im.onload = ()=>ok({ w:im.naturalWidth, h:im.naturalHeight }); im.onerror = ()=>ok(null); im.src = url; }); }
 async function agregarDeCola(id, sinRender){
   const r = COLA.find(x=>x.id===id); if(!r || ITEMS.some(i=>i.colaId===id)) return;
