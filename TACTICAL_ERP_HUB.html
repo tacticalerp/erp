@@ -5793,7 +5793,7 @@
             overlay.remove();
           };
         }
-        function eliminarFichaKanban(id){
+        async function eliminarFichaKanban(id){
             if(!tacticalRequiereComercialOAdmin()) return;
             const f = db_kanban.find(x=>x.id===id); if(!f) return;
             // Conde 2026-09-28: "por que sigue Camila en Comercial si ya esta en Postventa" -- la
@@ -5804,13 +5804,40 @@
             const pedidoLigado = f.origen==='b2c' ? db_b2cPedidos.find(p => p.idKanban===f.id) : null;
             const avisoB2C = pedidoLigado ? `\n\n⚠️ Esta ficha pertenece al pedido B2C de "${pedidoLigado.nombre}" -- al borrarla, ese pedido queda sin ficha de producción enlazada (dejará de verse en Comercial como pendiente/aprobado).` : '';
             if(!confirm(`¿ELIMINAR la ficha "${kanbanSinPrecios(f.titulo)}"?\n\nEsta acción no se puede deshacer y no borra la cotización/negocio original en el CRM, solo esta tarjeta de producción.${avisoB2C}`)) return;
+            // Conde 2026-12-10: "en el kanban de rompecabezas tener la opcion de borrar y preguntar si es pedido cancelado;
+            // si es cancelado borrar tambien de la tabla de ventas, porque si se borra pero no elimina la venta...".
+            // Si la ficha es de un pedido B2C se pregunta: cancelado = se borra TAMBIEN la venta (pedido + items) y se descuenta
+            // del valor de compras del cliente (LTV); no cancelado = solo se quita la ficha (la venta se conserva, como antes).
+            let cancelado = false;
+            if(pedidoLigado){
+                const totalTxt = pedidoLigado.total ? ' ($'+Math.round(pedidoLigado.total).toLocaleString('es-CO')+')' : '';
+                cancelado = confirm(`¿El pedido de "${pedidoLigado.nombre}"${totalTxt} fue CANCELADO?\n\nAceptar = SÍ, cancelado: también se borra la VENTA (el pedido y su valor en reportes y compras del cliente).\nCancelar = NO: solo se borra la ficha y la venta se conserva.`);
+                if(cancelado){
+                    const ok = await tacticalEliminarB2CPedido(pedidoLigado.id);
+                    if(!ok){ alert('No se pudo borrar la venta del pedido (revisa la consola). La ficha NO se borró; inténtalo de nuevo o avisa a soporte.'); return; }
+                    if(pedidoLigado.estado==='aprobado' && pedidoLigado.total){
+                        const cli = db_clientes.find(c => c.wp && c.wp === pedidoLigado.cel);
+                        if(cli){ cli.ltv = Math.max(0, (cli.ltv||0) - pedidoLigado.total); tacticalSyncClientes([cli]); }
+                    }
+                    db_b2cPedidos = db_b2cPedidos.filter(p => p.id !== pedidoLigado.id);
+                }
+            }
+            // La cola del Montaje Plotter no debe quedar con rompecabezas de una ficha que ya no existe
+            // (cancelado: se limpia todo; si no, solo lo que sigue pendiente de montar).
+            try{
+                let q = tacticalSupabase.from('plotter_cola').delete().eq('ficha_id', id);
+                if(!cancelado) q = q.eq('estado','pendiente');
+                await q;
+                db_plotter_cola = db_plotter_cola.filter(r => r.ficha_id!==id || (!cancelado && r.estado!=='pendiente'));
+            } catch(e){ console.warn('No se pudo limpiar la cola del plotter', e); }
             tacticalEliminarFichaKanbanRemoto(id);
             db_kanban = db_kanban.filter(x=>x.id!==id);
-            if(pedidoLigado){
+            if(pedidoLigado && !cancelado){
                 pedidoLigado.idKanban = null;
                 tacticalSyncB2CPedido(pedidoLigado);
             }
             renderKanban();
+            if(typeof tareasPintarMontajes==='function') tareasPintarMontajes();
         }
         // Imágenes de referencia por ficha (portada, insertos, cuadrícula, etc. -- Conde 2026-08-12).
         // Se comprimen a un máximo de 500px de lado antes de guardarlas en localStorage (igual criterio
