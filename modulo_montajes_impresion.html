@@ -473,13 +473,47 @@ function renderPool(){
 }
 
 /* ======================= MOTOR DE PLANTILLAS ======================= */
-function marcasExteriores(celdas, out, cfg){
-  if(cfg === null) return;                                   // montaje sin guías
-  cfg = cfg || { dist:MARCA_DIST, len:MARCA_LARGO };
+// Conde 2026-12-11: "si la hoja es 50x70 y las guías quedan a 49 cm no salen porque la pinza no deja espacio,
+// pero en los laterales sí hay espacio: poner las guías por ese lado". Cuando las guías no caben en los 4 lados
+// (montaje "sin guías"), cada lado se revisa por separado: se deja la guía más grande que quepa dentro del área
+// de imagen de ESE lado (normal, reducida o mini si se aceptó) y solo se quitan las que la pinza no deja.
+function nivelGuiaPara(espacio){
+  const niveles = MINI_GUIAS ? GUIAS_NIVELES.concat([GUIA_MINI]) : GUIAS_NIVELES;
+  return niveles.find(c=>c.dist + c.len <= espacio + 0.05) || null;
+}
+// Qué guías caben en una grilla centrada: tb = arriba/abajo (marcan las columnas), lr = laterales (marcan las filas)
+function guiasQueCaben(gr, hoja, gap, gy){
+  if(gy === undefined) gy = gap;
+  const gw = gr.cols*gr.w + (gr.cols-1)*gap, gh = gr.rows*gr.h + (gr.rows-1)*gy;
+  return { tb: nivelGuiaPara((hoja.aH - gh)/2), lr: nivelGuiaPara((hoja.aW - gw)/2) };
+}
+function textoGuiasParciales(q){
+  if(q.tb && q.lr) return 'con guías reducidas en los 4 lados';
+  if(q.lr) return 'con guías solo en los laterales (arriba y abajo no caben por la pinza)';
+  if(q.tb) return 'con guías solo arriba y abajo (en los laterales no caben)';
+  return 'sin ninguna guía (no cabe ninguna, ni en los laterales)';
+}
+function marcasExteriores(celdas, out, cfg, hoja){
   const r2 = v=>Math.round(v*100)/100;
   const xs = [...new Set(celdas.flatMap(c=>[r2(c.x), r2(c.x+c.w)]))];
   const ys = [...new Set(celdas.flatMap(c=>[r2(c.y), r2(c.y+c.h)]))];
   const L = Math.min(...xs), R = Math.max(...xs), T = Math.min(...ys), B = Math.max(...ys);
+  if(cfg === null){                                          // "sin guías": solo las que caben en cada lado
+    if(!hoja || !xs.length) return;
+    const ax0 = (hoja.W-hoja.aW)/2, ay0 = (hoja.H-hoja.aH)/2, ax1 = ax0+hoja.aW, ay1 = ay0+hoja.aH;
+    const seg = (c, p)=> (c.gr ? p.concat([c.gr]) : p);
+    const cT = nivelGuiaPara(T-ay0), cB = nivelGuiaPara(ay1-B), cL = nivelGuiaPara(L-ax0), cR = nivelGuiaPara(ax1-R);
+    xs.forEach(x=>{
+      if(cT) out.push(seg(cT, [x, T-cT.dist-cT.len, x, T-cT.dist]));
+      if(cB) out.push(seg(cB, [x, B+cB.dist, x, B+cB.dist+cB.len]));
+    });
+    ys.forEach(y=>{
+      if(cL) out.push(seg(cL, [L-cL.dist-cL.len, y, L-cL.dist, y]));
+      if(cR) out.push(seg(cR, [R+cR.dist, y, R+cR.dist+cR.len, y]));
+    });
+    return;
+  }
+  cfg = cfg || { dist:MARCA_DIST, len:MARCA_LARGO };
   const a = cfg.dist, b = cfg.dist+cfg.len;
   const gr = cfg.gr || 0;      // trazo propio (guía mini); 0 = el normal
   xs.forEach(x=>{ out.push(gr ? [x,T-b,x,T-a,gr] : [x,T-b,x,T-a], gr ? [x,B+a,x,B+b,gr] : [x,B+a,x,B+b]); });
@@ -521,20 +555,21 @@ function elegirGrilla(pw, ph, hoja, modo, gap, notas, gy){
   const medida = fmt(pw)+'×'+fmt(ph)+' mm';
   if(SIN_GUIAS){
     if(!sin){ notas.push({ t:'err', m:'La pieza ('+medida+') no cabe en la hoja ni siquiera sin guías.' }); return null; }
-    notas.push({ t:'warn', m:'Montaje SIN guías de corte, a pedido tuyo. Caben '+sin.n+' piezas.', accion:{ txt:'Volver a poner guías', fn:'activarSinGuias(false)' } });
+    notas.push({ t:'warn', m:'Montaje '+textoGuiasParciales(guiasQueCaben(sin, hoja, gap, gy))+', a pedido tuyo. Caben '+sin.n+' piezas.', accion:{ txt:'Volver a poner guías', fn:'activarSinGuias(false)' } });
     return { g:sin, cfg:null };
   }
+  const parcialSin = sin ? textoGuiasParciales(guiasQueCaben(sin, hoja, gap, gy)) : '';
   let best = null;
   cand.forEach(c=>{ if(c.g && (!best || c.g.n > best.g.n)) best = c; });      // si empatan, gana la guía más grande
   if(!MINI_GUIAS && mini && (!best || mini.n > best.g.n)) notas.push({ t:'warn', m:'Con guías de corte caben '+(best?best.g.n:0)+' piezas. Con guías mini (1 mm, a '+fmt(GUIA_MINI.dist)+' mm del corte, trazo más grueso) caben '+mini.n+'. ¿Uso las guías mini?', accion:{ txt:'Sí, usar guías mini', fn:'activarMiniGuias(true)' } });
   if(!best){
-    if(sin) notas.push({ t:'err', m:'La pieza ('+medida+') cabe en la hoja, pero no con guías de corte, ni reducidas. Sin guías caben '+sin.n+'. ¿Hago el montaje sin guías?', accion:{ txt:'Sí, montar sin guías', fn:'activarSinGuias(true)' } });
+    if(sin) notas.push({ t:'err', m:'La pieza ('+medida+') cabe en la hoja, pero no con guías de corte en los 4 lados, ni reducidas. Caben '+sin.n+' piezas '+parcialSin+'. ¿Hago el montaje así?', accion:{ txt:'Sí, montar así', fn:'activarSinGuias(true)' } });
     else notas.push({ t:'err', m:'La pieza ('+medida+') no cabe en la hoja con sus marcas dentro del área de imagen.' });
     return null;
   }
   ORIENT = textoOrientacion(best.g, best.cfg.dist+best.cfg.len);
   if(best.cfg !== GUIAS_NIVELES[0]) notas.push({ t:'warn', m:'Las guías se redujeron a '+best.cfg.len+' mm (a '+best.cfg.dist+' mm del corte) para que cupieran '+best.g.n+' piezas.' });
-  if(sin && sin.n > best.g.n) notas.push({ t:'warn', m:'Con guías caben '+best.g.n+' piezas y sin guías caben '+sin.n+'. ¿Hago el montaje sin guías para ganar '+(sin.n-best.g.n)+'?', accion:{ txt:'Sí, montar sin guías', fn:'activarSinGuias(true)' } });
+  if(sin && sin.n > best.g.n) notas.push({ t:'warn', m:'Con guías en los 4 lados caben '+best.g.n+' piezas; '+parcialSin+' caben '+sin.n+'. ¿Hago el montaje así para ganar '+(sin.n-best.g.n)+'?', accion:{ txt:'Sí, montar así', fn:'activarSinGuias(true)' } });
   return best;
 }
 function cajasImagen(celdas){ return celdas.map(c=>({x:c.x,y:c.y,w:c.w,h:c.h})); }
@@ -700,7 +735,7 @@ function planificar(){
     const Bd = gap/2;
     const cajasImgT = celdas.map(c=>({ x:c.x-Bd, y:c.y-Bd, w:c.w+2*Bd, h:c.h+2*Bd }));
     const hp = { celdas, marcas:[], textos:[], cajasImg:cajasImgT, sangrados: (gap>0 && PREP.aplicado) ? cajasImgT : [], eje: giro==='tr' ? hoja.W/2 : null, titulo:'Hoja 1' };
-    marcasExteriores(celdas, hp.marcas, guias);
+    marcasExteriores(celdas, hp.marcas, guias, hoja);
     const hm = Math.max(hn0, Math.round(+$('hm').value||hn0));
     if(giro==='pata') ponerTexto(hoja, hp, 'DOBLE PINZA', y0-6, 'La guía "DOBLE PINZA"', true, notas, true);
     else if($('pinza').value==='si') ponerTexto(hoja, hp, 'TIRO RETIRO CON LA MISMA PINZA', y0-6, 'La guía "TIRO RETIRO CON LA MISMA PINZA"', true, notas, true);
@@ -842,7 +877,7 @@ function planificar(){
       }
       const cajas = celdas.map(c=>({ x:c.x-Bd, y:c.y-Bd, w:c.w+2*Bd, h:c.h+2*Bd }));
       const hp = { celdas, marcas:[], textos:[], cajasImg:cajas, sangrados:(gap>0 && PREP.aplicado) ? cajas : [], eje:null, titulo: reverso ? 'Dorso (espejado)' : (dorso ? 'Frente' : 'Montaje'), flecha:!litho };
-      marcasExteriores(completa, hp.marcas, guiasL);
+      marcasExteriores(completa, hp.marcas, guiasL, hoja);
       hp.zonasTexto = completa.map(c=>({ x:c.x-Bd, y:c.y-Bd, w:c.w+2*Bd, h:c.h+2*Bd }));
       const slug = [otTxt, (reverso ? 'DORSO' : (dorso ? 'FRENTE' : '')), litho&&tintaLinea ? tintaLinea : ''].filter(Boolean).join('  ·  ');
       if(slug) ponerTexto(hoja, hp, slug, litho ? (hoja.H+hoja.aH)/2-1.5 : hoja.H-2.5, 'La línea de OT'+(reverso?' del dorso':''), false, notas, litho);
@@ -902,7 +937,7 @@ function planificar(){
       });
       const cajas = celdas.map(c=>({ x:c.x-c.bl.l, y:c.y-c.bl.t, w:c.w+c.bl.l+c.bl.r, h:c.h+c.bl.t+c.bl.b }));
       const hp = { celdas, vacias, marcas:[], textos:[], cajasImg:cajas, sangrados:(gap>0 && PREP.aplicado) ? cajas : [], eje:null, titulo:'Hoja '+(hh+1), flecha:!litho };
-      marcasExteriores(completa, hp.marcas, guiasM);
+      marcasExteriores(completa, hp.marcas, guiasM, hoja);
       hp.zonasTexto = completa.map((c, k)=>{ const q = blDe(k); return { x:c.x-q.l, y:c.y-q.t, w:c.w+q.l+q.r, h:c.h+q.t+q.b }; });
       const slug = [otTxt, 'Hoja '+(hn0+hh)+'/'+(hn0+N-1), litho&&tintaLinea ? tintaLinea : ''].filter(Boolean).join('  ·  ');
       if(litho) ponerTexto(hoja, hp, slug, (hoja.H+hoja.aH)/2-1.5, 'La línea de OT (hoja '+(hh+1)+')', false, notas, true);
@@ -950,7 +985,7 @@ function planificar(){
       const cajasImgC = celdas.map(c=>({ x:c.x-Bd, y:c.y-Bd, w:c.w+2*Bd, h:c.h+2*Bd }));
       const hp = { celdas, marcas:[], textos:[], cajasImg:cajasImgC, sangrados:(gap>0 && PREP.aplicado) ? cajasImgC : [], eje:null, titulo:'Hoja '+(hh+1), flecha:!litho };
       hp.zonasTexto = completa.map(c=>({ x:c.x-Bd, y:c.y-Bd, w:c.w+2*Bd, h:c.h+2*Bd }));
-      marcasExteriores(completa, hp.marcas, guiasC);   // las marcas siguen la cuadrícula completa: la última hoja corta igual
+      marcasExteriores(completa, hp.marcas, guiasC, hoja);   // las marcas siguen la cuadrícula completa: la última hoja corta igual
       const slug = [otTxt, 'Hoja '+(hn0+hh)+'/'+hm, litho&&tintaLinea ? tintaLinea : ''].filter(Boolean).join('  ·  ');
       if(litho) ponerTexto(hoja, hp, slug, (hoja.H+hoja.aH)/2-1.5, 'La línea de OT (hoja '+(hh+1)+')', false, notas, true);
       else ponerTexto(hoja, hp, slug, hoja.H-2.5, 'La línea de OT (hoja '+(hh+1)+')', false, notas, false);
