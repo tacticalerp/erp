@@ -358,7 +358,7 @@
 <script src="tactical-supabase.js?v=20261128a"></script>
 <script src="tactical-bot.js?v=20260904a"></script>
 <script src="precios_tactical.js?v=20261130b"></script>
-<script src="tactical-avanzado.js?v=20261203a"></script>
+<script src="tactical-avanzado.js?v=20261211a"></script>
 <script src="tactical-ui.js?v=20261109d"></script>
 <script src="troqueles_tactical.js?v=20261114a"></script>
 <script>
@@ -689,6 +689,7 @@ function cotizarCarpeta(p){
   // en la "versión profesional" cada renglón se puede ajustar solo para esta cotización (p.ajustes).
   const avz = tacticalAvzCrear(p.ajustes);
   let costoDirecto = avz.linea('mat', 'Insumos', `Material ${tacticalAvzNombreSustrato(p)} (pliego ${detalleMaterial.formato}) — ${detalleMaterial.pliegosNecesarios} necesarios + ${detalleMaterial.pliegosSobrante} de sobrante`, detalleMaterial.nPliegos, 'pliego', detalleMaterial.precioPliego, detalleMaterial.costoTotal);
+  tacticalAvzMontajeDirecto(avz, 'mat', detalleMaterial, {titulo:'El pliego se corta al tamaño impreso del troquel', pieza:'montaje(s) de troquel'});
   costoDirecto += tacticalAvzLineaImpresion(avz, detalleImpresion, p.tintasTiro, p.tintasRetiro);
   costoDirecto += tacticalAvzLineaCosto(avz, 'pla', 'Procesos', `Plastificado (${p.carasPlastificado||1} cara(s))`, costoPlastificado, 1);
   acabadosCustomCosto.lineas.forEach((a, i) => { costoDirecto += tacticalAvzLineaCosto(avz, 'cus'+i, 'Procesos', a.nombre, a.costo, 1); });

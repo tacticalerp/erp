@@ -400,7 +400,7 @@
 <script src="tactical-supabase.js?v=20261128a"></script>
 <script src="tactical-bot.js?v=20260904a"></script>
 <script src="precios_tactical.js?v=20261130b"></script>
-<script src="tactical-avanzado.js?v=20261203a"></script>
+<script src="tactical-avanzado.js?v=20261211a"></script>
 <script src="tactical-ui.js?v=20261109d"></script>
 <script>
 /* ============ CONSTANTES REUTILIZADAS DEL MOTOR DE CUADERNOS (ya validadas) ============ */
@@ -872,6 +872,7 @@ function cotizarVolante(p){
     ? `Impresión digital (hoja ${String(dI.clase).replace('_',' ')}, ${p.tintasTiro}x${p.tintasRetiro}, descuento ${(dI.descuentoPct*100).toFixed(0)}%)`
     : `Impresión offset (${dI.fraccion}), ${p.tintasTiro}x${p.tintasRetiro} — ${dI.nPlanchas} plancha(s), ${dI.nMillares} millar(es)${dI.recargoRetiro?', retiro con las mismas planchas +30%':''}`;
   const cMaterial = avz.linea('mat', 'Insumos', `Papel ${sustratoNombre} ${gramaje}g (pliego ${detalleMaterial.formato}) — ${detalleMaterial.pliegosNecesarios} necesarios + ${detalleMaterial.pliegosSobrante} de sobrante`, detalleMaterial.nPliegos, 'pliego', detalleMaterial.precioPliego, detalleMaterial.costoTotal);
+  tacticalAvzMontajeImpreso(avz, 'mat', dI, usaDigital ? planoImpresionDigital(p.ancho, p.alto, dI.clase) : planoImpresionOffset(p.ancho, p.alto, dI.fraccion), detalleMaterial, usaDigital);
   const cImpresion = (dI.via==="digital" && dI.nClics>0)
     ? avz.linea('imp', 'Procesos', txtImpresion, dI.nClics, 'clic', dI.total/dI.nClics, dI.total)
     : avz.linea('imp', 'Procesos', txtImpresion, 1, 'trabajo', dI.total);
@@ -982,6 +983,13 @@ function cotizarIman(p){
   // profesional" cada renglón se puede ajustar solo para esta cotización (p.ajustes).
   const avz = tacticalAvzCrear(p.ajustes);
   let costoDirecto = avz.linea('mat', 'Insumos', `Adhesivo ${sustratoNombre} ${gramaje}g (pliego ${detalleMaterial.formato}) — ${detalleMaterial.pliegosNecesarios} necesarios + ${detalleMaterial.pliegosSobrante} de sobrante`, detalleMaterial.nPliegos, 'pliego', detalleMaterial.precioPliego, detalleMaterial.costoTotal);
+  {
+    // Montaje en papel (versión profesional): misma área útil que usa el cálculo del imán.
+    const areaIman = usaDigital
+      ? [IMAN_DIGITAL_FORMATOS_CM[detalleImpresion.clase][0], IMAN_DIGITAL_FORMATOS_CM[detalleImpresion.clase][1] - DIGITAL_PINZA_MM/10]
+      : [Math.min(OFFSET_FORMATOS_IMPRESION_CM[detalleImpresion.fraccion][0], IMAN_MONTAJE_MAX_CM.ancho), Math.min(OFFSET_FORMATOS_IMPRESION_CM[detalleImpresion.fraccion][1], IMAN_MONTAJE_MAX_CM.alto)];
+    tacticalAvzMontajeImpreso(avz, 'mat', detalleImpresion, tacticalAvzPlano(p.ancho, p.alto, areaIman[0], areaIman[1]), detalleMaterial, usaDigital);
+  }
   costoDirecto += tacticalAvzLineaImpresion(avz, detalleImpresion, p.tintasTiro, 0);
   costoDirecto += avz.linea('lam', 'Insumos', `Lámina de imán C5 ${IMAN_LAMINA_CM.ancho}x${IMAN_LAMINA_CM.alto} cm (${piezasPorLamina} pieza(s) por lámina)`, nLaminas, 'lámina', IMAN_LAMINA_PRECIO_COP);
   costoDirecto += p.corteTipo==='laser'
@@ -1186,7 +1194,10 @@ function cotizarVolanteMultiItem(items, cantidad, utilidadPct, comisionPct, tipo
     let costoItemDirecto = 0;
     for(const l of r.lineas){
       if(l.tipo==='total') break;
-      if(l.tipo==='linea') costoItemDirecto += avz.linea(`${item.id}:${l.id}`, nombreItem, l.concepto, l.cantidad, l.unidad, l.unitario, l.valor);
+      if(l.tipo==='linea'){
+        costoItemDirecto += avz.linea(`${item.id}:${l.id}`, nombreItem, l.concepto, l.cantidad, l.unidad, l.unitario, l.valor);
+        if(l.montaje) avz.montaje(`${item.id}:${l.id}`, l.montaje);   // montaje en papel de cada ítem del kit
+      }
     }
     acabadosCosto.lineas.forEach((a, k) => { costoItemDirecto += tacticalAvzLineaCosto(avz, `${item.id}:acab${k}`, nombreItem, a.nombre, a.costo, 1); });
     costoItemDirecto += tacticalAvzLineaCosto(avz, `${item.id}:troq`, nombreItem, 'Troquel nuevo', costoTroquel, 1, 'troquel');

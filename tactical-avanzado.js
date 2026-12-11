@@ -60,6 +60,14 @@ function tacticalAvzCrear(ajustes){
     fijo(concepto, valor, id){ lineas.push({tipo:'fijo', id:id||concepto, concepto, valor}); return valor; },
     total(concepto, valor, id){ lineas.push({tipo:'total', id:id||concepto, concepto, valor}); return valor; },
     nAjustes(){ return lineas.filter(l => l.ajustado).length; },
+    // Conde 2026-12-11: montaje en papel de ese renglón (ver tacticalAvzMontajeImpreso / Directo).
+    // Se guarda como propiedad NO enumerable: se dibuja en pantalla pero no viaja en el JSON de la
+    // cotización guardada (no sube el peso de lo que se guarda en Supabase).
+    montaje(id, datos){
+      for(let i = lineas.length-1; i >= 0; i--){
+        if(lineas[i].id === id){ Object.defineProperty(lineas[i], 'montaje', {value:datos, enumerable:false, configurable:true, writable:true}); return; }
+      }
+    },
   };
 }
 
@@ -164,8 +172,10 @@ function tacticalAvzTablaHtml(lineas, pro){
     // aporta nada verlo escrito; si la unidad es otra (pliego, clic, millar, envío...) sí se muestra,
     // porque ahí la cantidad y la unidad sí son información real.
     const cantidadTexto = (l.cantidad===1 && l.unidad==='trabajo') ? '' : `${tacticalAvzNum(l.cantidad)} <span style="color:var(--texto-suave,#5a6472);">${E(l.unidad)}</span>`;
+    const montajeAbierto = !!(l.montaje && window.tacticalAvz.montajeAbierto === l.id);
+    const btnMontaje = l.montaje ? tacticalAvzMontajeBoton(l.id, montajeAbierto) : '';
     h += `<tr${fondo}>
-      <td>${tacticalAvzConceptoNegrilla(l.concepto)}${marca}${notaPreview}</td>
+      <td>${btnMontaje}${tacticalAvzConceptoNegrilla(l.concepto)}${marca}${notaPreview}</td>
       <td class="num">${cantidadTexto}</td>
       <td class="num">${l.ajustado?`<s style="color:var(--texto-suave,#5a6472);">${C(l.unitarioBase)}</s> `:''}${C(l.unitario)}</td>
       <td class="num">${l.ajustado?`<s style="color:var(--texto-suave,#5a6472);">${C(l.base)}</s> `:''}<strong>${C(l.valor)}</strong></td>
@@ -174,6 +184,11 @@ function tacticalAvzTablaHtml(lineas, pro){
     </tr>`;
     if(l.ajustado && notaAbierta){
       h += `<tr class="tactical-avz-ajustada"><td colspan="${cols}"><input type="text" style="width:100%; box-sizing:border-box; font-size:0.8rem;" placeholder="Motivo del ajuste (opcional, ej. tinta especial, descuento del proveedor)" value="${E(notaTexto)}" oninput="tacticalAvzNota('${l.id}',this.value)"></td></tr>`;
+    }
+    if(l.montaje){
+      let panel = '';
+      try { panel = tacticalAvzMontajePanelHtml(l.montaje); } catch(e){ console.warn('montaje', e); }
+      if(panel) h += `<tr class="tactical-avz-montaje-fila" data-mid="${E(l.id)}"${montajeAbierto?'':' style="display:none;"'}><td colspan="${cols}">${panel}</td></tr>`;
     }
   });
   h += `</table></div>`;
@@ -206,6 +221,157 @@ function tacticalAvzNota(id, nota){
 function tacticalAvzRestablecer(id){ delete window.tacticalAvz.ajustes[id]; tacticalAvzRecalcular(); }
 function tacticalAvzRestablecerTodo(){ Object.keys(window.tacticalAvz.ajustes).forEach(k => delete window.tacticalAvz.ajustes[k]); tacticalAvzRecalcular(); }
 function tacticalAvzToggleNota(id){ window.tacticalAvz.notasAbiertas[id] = !window.tacticalAvz.notasAbiertas[id]; tacticalAvzRecalcular(); }
+
+/* ---- MONTAJE EN PAPEL POR PARTE (Conde 2026-12-11) ----
+   "el litoplan se puede ver el montaje de papel segun cada parte del producto" / "se ve solo en
+   profesional, que esa opción tenga un ícono y al hacer clic se vea ese dato y no que muestre todo,
+   solo a lo que se le hace clic". Cada renglón de papel/cartón del desglose profesional lleva un
+   ícono de cuadrícula; al tocarlo se abre SOLO el montaje de esa parte (tocar otro cambia, tocar el
+   mismo cierra). Muestra: la hoja que entra a la máquina con sus piezas (gris = papel que sobra,
+   gris oscuro = pinza), cómo sale esa hoja del pliego madre y el % de aprovechamiento del pliego.
+   Si el aprovechamiento baja del 60 % se marca en naranja y, si con una pieza un poco más chica
+   (hasta 15 % menos por lado) caben más, se sugiere ese tamaño -- solo informa, no cambia nada.
+   Uso en el motor de cada calculadora, después de avz.linea(...) del papel:
+     tacticalAvzMontajeImpreso(avz, 'mat', detalleImpresion, planoImpresion, detalleMaterial, esDigital);
+     tacticalAvzMontajeDirecto(avz, 'car', detalleCarton);    // material que se corta sin imprimir
+   El abrir/cerrar se hace en la página (sin recalcular la cotización). */
+const TACTICAL_AVZ_APROV_MINIMO = 60;
+const TACTICAL_AVZ_HOJA_DIGITAL = { carta:'carta', octavo:'octavo', pliego_max:'pliego máximo' };
+function tacticalAvzMontajeImpreso(avz, id, det, plano, material, esDigital){
+  if(!avz || !avz.montaje || !det || !plano || !material || !material.planoCorte) return;
+  const digital = esDigital!=null ? !!esDigital : det.via==='digital';
+  const nombres = (typeof TACTICAL_NOMBRE_MAQUINA!=='undefined') ? TACTICAL_NOMBRE_MAQUINA : {};
+  const maquina = digital
+    ? `Digital, hoja ${TACTICAL_AVZ_HOJA_DIGITAL[det.clase] || det.clase || ''}`.trim()
+    : `Litografía, ${(nombres[det.fraccion] || det.fraccion || 'offset').toLowerCase()}`;
+  avz.montaje(id, { tipo:'impreso', maquina, pinzaCm: digital ? 0.5 : 1, plano, material });
+}
+// Cuadrícula simple de piezas dentro del área útil de una hoja (misma regla que planoImpresion* de
+// cada calculadora: una sola orientación, la que más piezas saque; si no cabe ninguna, 1).
+function tacticalAvzPlano(piezaW, piezaH, areaW, areaH){
+  const cs = Math.floor(areaW/piezaW), fs = Math.floor(areaH/piezaH), cr = Math.floor(areaW/piezaH), fr = Math.floor(areaH/piezaW);
+  const rotado = cr*fr > cs*fs;
+  if(cs*fs === 0 && cr*fr === 0) return {piezaAncho:piezaW, piezaAlto:piezaH, pliegoAncho:areaW, pliegoAlto:areaH, columnas:1, filas:1, rotado:false, piezasPorPliego:1};
+  return {piezaAncho:piezaW, piezaAlto:piezaH, pliegoAncho:areaW, pliegoAlto:areaH, columnas: rotado?cr:cs, filas: rotado?fr:fs, rotado, piezasPorPliego: rotado?cr*fr:cs*fs};
+}
+// opciones (opcional): {titulo, pieza} -- ej. en Cajas/Bolsas/Carpetas el pliego se corta al tamaño
+// del troquel (que sí pasa por máquina), no es material "sin imprimir".
+function tacticalAvzMontajeDirecto(avz, id, material, opciones){
+  if(!avz || !avz.montaje || !material || !material.planoCorte) return;
+  avz.montaje(id, Object.assign({ tipo:'directo', material }, opciones||{}));
+}
+function tacticalAvzMontajeBoton(id, activo){
+  const ico = '<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" style="display:block;"><rect x="1" y="1" width="12" height="12" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.3"/><line x1="7" y1="1.5" x2="7" y2="12.5" stroke="currentColor" stroke-width="1.1"/><line x1="1.5" y1="7" x2="12.5" y2="7" stroke="currentColor" stroke-width="1.1"/></svg>';
+  return `<button type="button" data-ui="none" class="tactical-avz-montaje-btn${activo?' activo':''}" data-mid="${tacticalAvzEsc(id)}" onclick="tacticalAvzMontajeToggle(this)" title="Ver el montaje en papel de esta parte" aria-label="Ver el montaje en papel de esta parte">${ico}</button>`;
+}
+// Abre/cierra en la misma tabla, sin recalcular (así no se pierde nada de lo que se está viendo).
+function tacticalAvzMontajeToggle(btn){
+  const A = window.tacticalAvz, id = btn.getAttribute('data-mid');
+  A.montajeAbierto = (A.montajeAbierto === id) ? null : id;
+  const tabla = btn.closest('table') || document;
+  tabla.querySelectorAll('tr.tactical-avz-montaje-fila').forEach(tr => { tr.style.display = (tr.getAttribute('data-mid') === A.montajeAbierto) ? '' : 'none'; });
+  tabla.querySelectorAll('button.tactical-avz-montaje-btn').forEach(b => b.classList.toggle('activo', b.getAttribute('data-mid') === A.montajeAbierto));
+}
+// Cuadrícula de piezas (en cm). transp: se dibuja girada (x<->y) para mostrar la hoja acostada.
+function tacticalAvzCeldas(x0, y0, cw, ch, cols, filas, transp){
+  const out = [];
+  for(let f = 0; f < filas; f++) for(let c = 0; c < cols; c++){
+    let x = x0 + c*cw, y = y0 + f*ch, w = cw, h = ch;
+    if(transp){ [x, y, w, h] = [y, x, h, w]; }
+    out.push({x, y, w, h});
+  }
+  return out;
+}
+// Hoja acostada (W >= H): fondo gris = papel que sobra, piezas en blanco con borde azul, franja de
+// pinza abajo (si pinzaCm > 0) y contorno rojo = corte de la hoja.
+function tacticalAvzSvgHoja(W, H, celdas, pinzaCm, maxPx){
+  const k = maxPx / Math.max(W, 1), w = W*k, h = H*k;
+  let s = `<svg width="${w.toFixed(0)}" height="${h.toFixed(0)}" viewBox="0 0 ${w.toFixed(1)} ${h.toFixed(1)}" style="display:block; max-width:100%; height:auto;">`;
+  s += `<rect x="0" y="0" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="#d9d6cc"/>`;
+  celdas.forEach(c => {
+    s += `<rect x="${(c.x*k+0.5).toFixed(1)}" y="${(c.y*k+0.5).toFixed(1)}" width="${Math.max(c.w*k-1,0.5).toFixed(1)}" height="${Math.max(c.h*k-1,0.5).toFixed(1)}" fill="#ffffff" stroke="#1e5fa8" stroke-width="1"/>`;
+  });
+  if(pinzaCm > 0) s += `<rect x="0" y="${(h - pinzaCm*k).toFixed(1)}" width="${w.toFixed(1)}" height="${Math.max(pinzaCm*k,1.5).toFixed(1)}" fill="#5f5e5a"/>`;
+  s += `<rect x="0.75" y="0.75" width="${Math.max(w-1.5,0.5).toFixed(1)}" height="${Math.max(h-1.5,0.5).toFixed(1)}" fill="none" stroke="#c0392b" stroke-width="1.5"/></svg>`;
+  return s;
+}
+// Hoja de máquina (el pedazo cortado del pliego) con las piezas de esa pasada.
+function tacticalAvzSvgHojaMaquina(hojaW, hojaH, pl, pinzaCm, maxPx){
+  let pw = pl.rotado ? pl.piezaAlto : pl.piezaAncho, ph = pl.rotado ? pl.piezaAncho : pl.piezaAlto;
+  let cols = pl.columnas, filas = pl.filas, W = hojaW, H = hojaH;
+  // La hoja cortada viene ordenada (lado chico, lado grande): se gira si así es como caben las piezas.
+  if((cols*pw > W+0.01 || filas*ph > H+0.01) && cols*pw <= H+0.01 && filas*ph <= W+0.01){ [W, H] = [H, W]; }
+  if(H > W){ [W, H] = [H, W]; [pw, ph] = [ph, pw]; [cols, filas] = [filas, cols]; }
+  const usoW = cols*pw, usoH = filas*ph;
+  W = Math.max(W, usoW); H = Math.max(H, usoH);
+  const pz = Math.max(0, Math.min(pinzaCm||0, H - usoH));
+  return tacticalAvzSvgHoja(W, H, tacticalAvzCeldas((W-usoW)/2, (H-pz-usoH)/2, pw, ph, cols, filas, false), pz, maxPx);
+}
+// Pliego madre (70x100, 60x90...) con lo que se corta de él (planoCorte, con su franja mezclada si la hay).
+function tacticalAvzSvgPliegoMadre(pc, maxPx){
+  let W = pc.pliegoAncho, H = pc.pliegoAlto;
+  const transp = H > W;
+  if(transp){ [W, H] = [H, W]; }
+  const grupo = (g, x, y) => tacticalAvzCeldas(x, y, g.rotado ? g.piezaAlto : g.piezaAncho, g.rotado ? g.piezaAncho : g.piezaAlto, g.columnas, g.filas, transp);
+  let celdas = grupo(pc, 0, 0);
+  if(pc.secundaria) celdas = celdas.concat(grupo(pc.secundaria, pc.secundaria.x||0, pc.secundaria.y||0));
+  return tacticalAvzSvgHoja(W, H, celdas, 0, maxPx);
+}
+// Pieza un poco más chica (pasos de 0,5 cm, hasta 15 % menos por lado) con la que caben más piezas.
+function tacticalAvzSugerirTamano(piezaW, piezaH, areaW, areaH, actual, mezclar){
+  const cuenta = (a, b) => (mezclar && typeof tacticalMejorLayoutPliego === 'function')
+    ? tacticalMejorLayoutPliego(a, b, areaW, areaH).total
+    : Math.max(Math.floor(areaW/a)*Math.floor(areaH/b), Math.floor(areaW/b)*Math.floor(areaH/a));
+  let mejor = null;
+  [0, 1].forEach(lado => {
+    const base = lado===0 ? piezaW : piezaH;
+    for(let d = 0.5; d <= base*0.15 + 1e-9; d += 0.5){
+      const a = lado===0 ? piezaW-d : piezaW, b = lado===1 ? piezaH-d : piezaH;
+      const n = cuenta(a, b);
+      if(n > actual){ if(!mejor || d < mejor.d) mejor = {a, b, n, d}; break; }
+    }
+  });
+  return mejor;
+}
+function tacticalAvzMontajePanelHtml(m){
+  const mat = m.material, pc = mat && mat.planoCorte;
+  if(!pc || !pc.pliegoAncho || !pc.pliegoAlto || !pc.columnas || !pc.filas) return '';
+  const N = tacticalAvzNum, E = tacticalAvzEsc;
+  const pliegoTxt = `${N(Math.min(pc.pliegoAncho, pc.pliegoAlto))} x ${N(Math.max(pc.pliegoAncho, pc.pliegoAlto))}`;
+  const nPliegos = mat.nPliegos!=null ? Number(mat.nPliegos).toLocaleString('es-CO') : null;
+  let dibujos = '', datos = [], piezaW, piezaH, piezasPorPliego, sug = null, unidadSug = 'por hoja';
+  if(m.tipo === 'impreso' && m.plano && m.plano.columnas && m.plano.filas){
+    const pl = m.plano, porHoja = pl.piezasPorPliego || pl.columnas*pl.filas;
+    piezaW = pl.piezaAncho; piezaH = pl.piezaAlto;
+    piezasPorPliego = porHoja * (pc.piezasPorPliego || 0);
+    const hW = Math.min(pc.piezaAncho, pc.piezaAlto), hH = Math.max(pc.piezaAncho, pc.piezaAlto);
+    dibujos = `<div><div class="tactical-avz-montaje-rot">Hoja en máquina</div>${tacticalAvzSvgHojaMaquina(hW, hH, pl, m.pinzaCm, 230)}</div>`
+            + `<div><div class="tactical-avz-montaje-rot">Corte del pliego</div>${tacticalAvzSvgPliegoMadre(pc, 120)}</div>`;
+    datos.push(`<strong>${E(m.maquina)}</strong> — hoja de ${N(hW)} x ${N(hH)} cm`);
+    datos.push(`${porHoja} pieza(s) de ${N(piezaW)} x ${N(piezaH)} cm por hoja (${pl.columnas} x ${pl.filas}${pl.rotado?', giradas':''})`);
+    datos.push(`Del pliego ${pliegoTxt} salen ${pc.piezasPorPliego} hoja(s)${nPliegos?` · ${nPliegos} pliego(s)`:''}`);
+    sug = tacticalAvzSugerirTamano(piezaW, piezaH, pl.pliegoAncho, pl.pliegoAlto, porHoja, false);
+  } else {
+    piezaW = pc.piezaAncho; piezaH = pc.piezaAlto; piezasPorPliego = pc.piezasPorPliego || 0;
+    dibujos = `<div><div class="tactical-avz-montaje-rot">Corte del pliego</div>${tacticalAvzSvgPliegoMadre(pc, 230)}</div>`;
+    datos.push(m.titulo ? `<strong>${E(m.titulo)}</strong>` : `<strong>Se corta directo del pliego ${pliegoTxt}</strong> (sin pasar por máquina)`);
+    datos.push(`${piezasPorPliego} ${E(m.pieza || 'pieza(s)')} de ${N(piezaW)} x ${N(piezaH)} cm por pliego${m.titulo?` ${pliegoTxt}`:''}${pc.secundaria?' (mezclando corte horizontal y vertical)':''}`);
+    if(nPliegos) datos.push(`${nPliegos} pliego(s)`);
+    sug = tacticalAvzSugerirTamano(piezaW, piezaH, pc.pliegoAncho, pc.pliegoAlto, piezasPorPliego, true);
+    unidadSug = 'por pliego';
+  }
+  const aprov = Math.round(100 * piezasPorPliego * piezaW * piezaH / (pc.pliegoAncho * pc.pliegoAlto));
+  const bajo = aprov < TACTICAL_AVZ_APROV_MINIMO;
+  let h = `<div class="tactical-avz-montaje-panel"><div class="tactical-avz-montaje-dibujos">${dibujos}</div><div class="tactical-avz-montaje-datos">`;
+  h += datos.map(d => `<div>${d}</div>`).join('');
+  h += `<div style="margin-top:6px;"><span class="tactical-avz-montaje-chip ${bajo?'bajo':'ok'}">Aprovechamiento del pliego: ${aprov} %</span></div>`;
+  if(bajo){
+    h += `<div class="tactical-avz-montaje-aviso">Se usa poco el papel.${sug ? ` Con la pieza a ${N(sug.a)} x ${N(sug.b)} cm cabrían ${sug.n} ${unidadSug} (hoy ${m.tipo==='impreso' ? (m.plano.piezasPorPliego||0) : piezasPorPliego}).` : ''}</div>`;
+  }
+  h += `<div class="tactical-avz-montaje-leyenda"><span><i style="background:#fff; border:1px solid #1e5fa8;"></i>pieza</span><span><i style="background:#d9d6cc;"></i>papel que sobra</span>${m.tipo==='impreso'?'<span><i style="background:#5f5e5a;"></i>pinza</span>':''}</div>`;
+  h += `</div></div>`;
+  return h;
+}
 
 /* ---- INSUMOS EXTRA (ítems personalizados que el usuario anexa) ----
    Conde 2026-11-13: "que en el modo profesional pueda anexar item y los pueda personalizar
@@ -783,7 +949,27 @@ function tacticalAvzFichaTecnica(p, r, reglas){
     // le gana a esa regla aunque las dos usen !important -- por eso la franja ahora se pone con
     // estas clases en vez de con "style" directo (ver tacticalAvzTablaHtml).
     + '.tactical-avz-tabla tr.tactical-avz-zebra{ background:#f3f6f9 !important; }'
-    + '.tactical-avz-tabla tr.tactical-avz-ajustada{ background:#fff7e6 !important; }';
+    + '.tactical-avz-tabla tr.tactical-avz-ajustada{ background:#fff7e6 !important; }'
+    // Conde 2026-12-11: ícono y panel del montaje en papel por parte (versión profesional).
+    + '.tactical-avz-montaje-btn{ display:inline-flex; align-items:center; justify-content:center; width:22px; height:22px; padding:0; margin:0 6px 0 0; vertical-align:-5px; border:1px solid #b8c4d2; border-radius:4px; background:#fff; color:#5a6472; cursor:pointer; }'
+    + '.tactical-avz-montaje-btn:hover{ background:#eef3f9; }'
+    + '.tactical-avz-montaje-btn.activo{ background:#e3eefb; border-color:#1e5fa8; color:#1e5fa8; }'
+    + '.tactical-avz-tabla tr.tactical-avz-montaje-fila, .tactical-avz-tabla tr.tactical-avz-montaje-fila td{ background:#fff !important; }'
+    // En el Hub una regla genérica pone "display:flex" a la última celda de cada fila: eso le quitaba el colspan al panel.
+    + '.tactical-avz-tabla tr.tactical-avz-montaje-fila > td{ display:table-cell !important; }'
+    + '.tactical-avz-montaje-panel{ display:flex; flex-wrap:wrap; gap:14px; align-items:flex-start; margin:4px 0 6px 28px; padding:10px 12px; border:1px solid #d5dde6; border-radius:8px; background:#fbfcfd; font-size:0.8rem; line-height:1.55; white-space:normal; }'
+    + '.tactical-avz-montaje-dibujos{ display:flex; flex-wrap:wrap; gap:12px; align-items:flex-end; }'
+    + '.tactical-avz-montaje-rot{ font-size:0.72rem; color:#5a6472; margin-bottom:3px; }'
+    + '.tactical-avz-montaje-datos{ flex:1 1 220px; min-width:200px; }'
+    + '.tactical-avz-montaje-chip{ display:inline-block; padding:2px 8px; border-radius:6px; font-weight:600; }'
+    + '.tactical-avz-montaje-chip.ok{ background:#e6f4ea; color:#1e6b34; }'
+    + '.tactical-avz-montaje-chip.bajo{ background:#fff1e0; color:#a14a06; }'
+    + '.tactical-avz-montaje-aviso{ margin-top:6px; color:#a14a06; }'
+    + '.tactical-avz-montaje-leyenda{ display:flex; flex-wrap:wrap; gap:12px; margin-top:8px; color:#5a6472; font-size:0.72rem; }'
+    + '.tactical-avz-montaje-leyenda i{ display:inline-block; width:10px; height:10px; margin-right:4px; vertical-align:-1px; }'
+    // En celular la tabla profesional es más ancha que la pantalla (se desplaza de lado): el panel
+    // queda pegado a la izquierda y del ancho de la pantalla, para que los dibujos no se corten.
+    + '@media (max-width: 680px){ .tactical-avz-montaje-panel{ margin-left:0; position:sticky; left:0; max-width:calc(100vw - 48px); box-sizing:border-box; } }';
   (document.head || document.documentElement).appendChild(st);
 })();
 

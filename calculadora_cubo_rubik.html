@@ -301,7 +301,7 @@
 <script src="tactical-supabase.js?v=20261128a"></script>
 <script src="tactical-bot.js?v=20260904a"></script>
 <script src="precios_tactical.js?v=20261130b"></script>
-<script src="tactical-avanzado.js?v=20261203a"></script>
+<script src="tactical-avanzado.js?v=20261211a"></script>
 <script src="tactical-ui.js?v=20261109d"></script>
 <script>
 /* ============ CONSTANTES REUTILIZADAS DEL MOTOR YA VALIDADO ============ */
@@ -697,6 +697,7 @@ function cotizarCuboRubik(p){
       + avz.linea('cjp', 'Procesos', 'Caja — plastificado 1 cara', 1, 'trabajo', costoPlastificadoCaja)
       + avz.linea('cjt', 'Procesos', 'Caja — troquelado', Math.ceil(p.cantidad/1000), 'millar', CUBO_TROQUELADO_COP_MILLAR)
       + avz.linea('cjg', 'Procesos', 'Caja — pegado', 1, 'trabajo', costoPegadoCajaTotal);
+    tacticalAvzMontajeDirecto(avz, 'cjm', detalleMaterialCaja, {titulo:'El pliego se corta al tamaño de la caja abierta', pieza:'caja(s)'});
     detalleCaja = {
       detalleMaterialCaja, usaDigitalCaja, impresionCajaElegida,
       costoPlastificadoCaja, costoTroqueladoCaja, costoPegadoCajaTotal, tintasCaja,

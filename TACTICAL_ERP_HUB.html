@@ -2799,7 +2799,7 @@
     <script src="tactical-supabase.js?v=20261128a"></script>
     <script src="tactical-bot.js?v=20260904a"></script>
     <script src="precios_tactical.js?v=20261130b"></script>
-<script src="tactical-avanzado.js?v=20261203a"></script>
+<script src="tactical-avanzado.js?v=20261211a"></script>
 <script src="tactical-ui.js?v=20261109d"></script>
 <script src="tactical-indicadores.js?v=20261130b"></script>
     <script src="troqueles_tactical.js?v=20261114a"></script>
@@ -10475,7 +10475,13 @@
             // qué tamaño se corta cada uno.
             const pc = d.detalleMaterial && d.detalleMaterial.planoCorte;
             const corteTxt = pc ? ` — corte a ${tacticalAvzNum(pc.piezaAncho)}x${tacticalAvzNum(pc.piezaAlto)}cm` : '';
-            if(d.detalleMaterial && d.costoMaterial>0) parcial += avz.linea(id+':mat', 'Insumos', `${clave} — papel ${papel} (pliego ${d.detalleMaterial.formato}) — ${d.detalleMaterial.pliegosNecesarios} necesarios + ${d.detalleMaterial.pliegosSobrante} de sobrante${corteTxt}`, d.detalleMaterial.nPliegos, 'pliego', d.detalleMaterial.precioPliego, d.costoMaterial);
+            if(d.detalleMaterial && d.costoMaterial>0){
+              parcial += avz.linea(id+':mat', 'Insumos', `${clave} — papel ${papel} (pliego ${d.detalleMaterial.formato}) — ${d.detalleMaterial.pliegosNecesarios} necesarios + ${d.detalleMaterial.pliegosSobrante} de sobrante${corteTxt}`, d.detalleMaterial.nPliegos, 'pliego', d.detalleMaterial.precioPliego, d.costoMaterial);
+              // Conde 2026-12-11: montaje en papel de esta parte (ícono en la versión profesional).
+              const planoParte = planoImpresionDeLineaCuaderno(d);
+              if(planoParte) tacticalAvzMontajeImpreso(avz, id+':mat', d.detalleImpresion, planoParte, d.detalleMaterial, d.detalleImpresion.via==='digital');
+              else tacticalAvzMontajeDirecto(avz, id+':mat', d.detalleMaterial);
+            }
             const di = d.detalleImpresion;
             if(di && d.costoImpresion>0){
               parcial += (di.via==='digital' && di.nClics>0)
@@ -10500,6 +10506,7 @@
             costoDirecto += precioCarton>0
               ? avz.linea('car', 'Insumos', `Cartón ${detalleTapaCarton.calibreMm} mm (tapas)${pliegoCartonTxt}${sobranteTxt}${corteCartonTxt}`, Math.round(desglose["tapa_carton"]/precioCarton*100)/100, 'pliego', precioCarton, desglose["tapa_carton"])
               : tacticalAvzLineaCosto(avz, 'car', 'Insumos', 'Cartón de tapas', desglose["tapa_carton"], 1);
+            if(detalleTapaCarton) tacticalAvzMontajeDirecto(avz, 'car', detalleTapaCarton, {titulo:'Tapas: se cortan directo del pliego de cartón', pieza:'tapa(s)'});
           }
           costoDirecto += tacticalAvzLineaCosto(avz, 'sem', 'Insumos', 'Tapa semidura: segunda capa y colaminado', desglose["tapa_semidura_segunda_capa"], 1);
           const dGua = detalleLineas["Guardas"];
@@ -10507,6 +10514,11 @@
           const pliegoGuaTxt = (dGua && dGua.detalleMaterial && dGua.detalleMaterial.formato) ? ` (pliego ${dGua.detalleMaterial.formato})` : '';
           const corteGuaTxt = pcGua ? ` — corte a ${tacticalAvzNum(pcGua.piezaAncho)}x${tacticalAvzNum(pcGua.piezaAlto)}cm` : '';
           costoDirecto += tacticalAvzLineaCosto(avz, 'gua', 'Insumos', `Guardas (papel, impresión y plastificado)${pliegoGuaTxt}${corteGuaTxt}`, desglose["guardas"], p.cantidad);
+          if(dGua && dGua.detalleMaterial){
+            const planoGua = planoImpresionDeLineaCuaderno(dGua);
+            if(planoGua) tacticalAvzMontajeImpreso(avz, 'gua', dGua.detalleImpresion, planoGua, dGua.detalleMaterial, dGua.detalleImpresion.via==='digital');
+            else tacticalAvzMontajeDirecto(avz, 'gua', dGua.detalleMaterial);
+          }
           costoDirecto += tacticalAvzLineaCosto(avz, 'arm', 'Procesos', 'Encuadernación, refile y limpieza', desglose["armado_encuadernacion"], p.cantidad);
           for(const k of Object.keys(desglose)){
             if(k.startsWith("linea_") || ["levante","tapa_armado_forrado","tapa_carton","tapa_semidura_segunda_capa","guardas","armado_encuadernacion"].includes(k)) continue;

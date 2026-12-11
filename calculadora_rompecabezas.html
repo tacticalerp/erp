@@ -339,7 +339,7 @@
 <script src="tactical-supabase.js?v=20261128a"></script>
 <script src="tactical-bot.js?v=20260904a"></script>
 <script src="precios_tactical.js?v=20261130b"></script>
-<script src="tactical-avanzado.js?v=20261203a"></script>
+<script src="tactical-avanzado.js?v=20261211a"></script>
 <script src="tactical-ui.js?v=20261109d"></script>
 <script src="troqueles_tactical.js?v=20261114a"></script>
 <script>
@@ -785,10 +785,13 @@ function cotizarRompecabezas(p){
   const cImpresion = (dI.via==="digital" && dI.nClics>0)
     ? avz.linea('imp', 'Procesos', txtImpresion, dI.nClics, 'clic', dI.total/dI.nClics, dI.total)
     : avz.linea('imp', 'Procesos', txtImpresion, 1, 'trabajo', dI.total);
+  tacticalAvzMontajeImpreso(avz, 'mat', dI, usaDigital ? planoImpresionDigital(anchoMontaje, altoMontaje, dI.clase) : planoImpresionOffset(anchoMontaje, altoMontaje, dI.fraccion), detalleMaterial, usaDigital);
   const cPlastificado = avz.linea('pla', 'Procesos', 'Plastificado (obligatorio)', 1, 'trabajo', costoPlastificado);
   const cBacking = avz.linea('bak', 'Insumos', `Backing del colaminado ${backingEtiqueta}`, detalleBacking.nPliegos, 'pliego', detalleBacking.precioPliego, costoBackingMaterial);
+  tacticalAvzMontajeDirecto(avz, 'bak', detalleBacking);
   const cColaminadoMO = avz.linea('col', 'Procesos', 'Colaminado: mano de obra + pegante', 1, 'trabajo', costoColaminadoManoObra);
   const cBaseMarco = conMarco ? avz.linea('mar', 'Insumos', 'Base para marco (Cartón C14)', detalleBaseMarco.nPliegos, 'pliego', detalleBaseMarco.precioPliego, costoBaseMarco) : 0;
+  if(conMarco) tacticalAvzMontajeDirecto(avz, 'mar', detalleBaseMarco);
   const cDespiece = avz.linea('des', 'Procesos', 'Despiece', p.cantidad, 'unidad', troquel.despiece);
   const cBolsa = avz.linea('bol', 'Insumos', conMarco ? 'Bolsa / empaque individual (más grande por el marco)' : 'Bolsa / empaque individual', p.cantidad, 'unidad', precioBolsa);
   const cTroquelado = avz.linea('tro', 'Procesos', 'Troquelado (servicio de máquina)', 1, 'trabajo', costoTroqueladoServicio);

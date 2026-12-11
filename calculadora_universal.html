@@ -331,7 +331,7 @@
 <script src="tactical-supabase.js?v=20261128a"></script>
 <script src="tactical-bot.js?v=20260904a"></script>
 <script src="precios_tactical.js?v=20261130b"></script>
-<script src="tactical-avanzado.js?v=20261203a"></script>
+<script src="tactical-avanzado.js?v=20261211a"></script>
 <script src="tactical-ui.js?v=20261109d"></script>
 <script>
 /* ============ CONSTANTES REUTILIZADAS DEL MOTOR DE CUADERNOS (ya validadas) ============ */
@@ -879,6 +879,8 @@ function cotizarUniversal(p){
   partes.forEach((pt, i) => {
     const m = pt.detalleMaterial;
     costoDirecto += linea(`mat:${i}`, pt.nombre, `Papel ${pt.sustratoNombre} ${pt.gramaje}g — ${m.pliegosNecesarios} necesarios + ${m.pliegosSobrante} de sobrante`, m.nPliegos, `pliego ${m.formato}`, m.precioPliego);
+    if(pt.detalleImpresion && pt.planoImpresion) tacticalAvzMontajeImpreso(avz, `mat:${i}`, pt.detalleImpresion, pt.planoImpresion, m, pt.usaDigital);
+    else tacticalAvzMontajeDirecto(avz, `mat:${i}`, m);
     const d = pt.detalleImpresion;
     if(d){
       if(pt.usaDigital){
@@ -928,6 +930,7 @@ function cotizarUniversal(p){
     detalleCarton = { calibreMm:calibre, precioPliego:UNI_CARTON_COP[calibre], nPliegos:Math.ceil(pliegosCarton),
       pliegosNecesarios:Math.ceil(pliegosCartonSinMerma), pliegosSobrante:Math.ceil(pliegosCarton)-Math.ceil(pliegosCartonSinMerma), baseCm:base, tapasPorPliego, basesPorPliego,
       planoCorte:{piezaAncho:p.ancho, piezaAlto:p.alto, pliegoAncho:70, pliegoAlto:100, columnas:layoutTapa.principal.columnas, filas:layoutTapa.principal.filas, rotado:layoutTapa.principal.rotado, piezasPorPliego:tapasPorPliego, secundaria:layoutTapa.secundaria} };
+    tacticalAvzMontajeDirecto(avz, 'tap:carton', detalleCarton, {titulo:'Tapas: se cortan directo del pliego de cartón', pieza:'tapa(s)'});
   }
   if(p.anillado){
     const hojasDe = (f) => partes.filter(f).reduce((a,pt) => a+pt.hojas, 0);
