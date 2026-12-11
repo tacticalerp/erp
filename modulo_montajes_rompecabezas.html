@@ -813,12 +813,13 @@ stage.addEventListener('pointerup', ()=>{ dragging=false; stage.classList.remove
 stage.addEventListener('pointerleave', ()=>{ dragging=false; stage.classList.remove('dragging'); });
 
 /* =====================  EXPORT PNG  ===================== */
-function renderCanvas(){
-  const dpr = 2;
+function renderCanvas(dprPedido, suavizadoAlto){
+  const dpr = dprPedido || 2;
   const cW = Math.round(stageW*dpr), cH = Math.round(stageH*dpr);
   const canvas = document.createElement('canvas');
   canvas.width = cW; canvas.height = cH;
   const ctx = canvas.getContext('2d');
+  if(suavizadoAlto){ ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; }
   const shape = templateActivo ? templateActivo.shape : null;
 
   // Conde 2026-09-18: "la foto que descarga el montaje esta muy pesada" -- se exportaba como PNG
@@ -892,13 +893,32 @@ function nombreArchivoMontaje(){
   return [nombre, medida, fichas].filter(Boolean).join('_') + '.jpg';
 }
 
-document.getElementById('btnDescargar').addEventListener('click', ()=>{
+/* Conde 2026-12-11: "que la calidad sea un poco mejor sin subir más del 10 % del peso actual". Antes: 2x el escenario (1.040 px de lado),
+   reducción de la foto con el suavizado básico del navegador y JPG 90 %. Ahora: 2,5x (1.300 px), suavizado ALTO (bordes y letras más limpios,
+   líneas de corte más nítidas) y la MEJOR calidad JPG que quepa en el presupuesto: se mide el peso que daba el método anterior con esa misma foto
+   y se prueba de la calidad más alta hacia abajo hasta quedar en máximo +10 % de ese peso (con las fotos de prueba quedó entre 82 % y 86 %).
+   Clientes se quejaban de que la muestra se veía de mala calidad. */
+const MONTAJE_DPR = 2.5, MONTAJE_TOPE_PESO = 1.10;
+const jpgDe = (c, q) => new Promise(res => c.toBlob(res, 'image/jpeg', q));
+async function montajeJpg(){
+  const antes = await jpgDe(renderCanvas(2, false), 0.9);   // peso con el método anterior (referencia del tope)
+  const tope = antes.size * MONTAJE_TOPE_PESO;
+  const c = renderCanvas(MONTAJE_DPR, true);
+  for(let q = 0.92; q >= 0.72; q -= 0.02){
+    const blob = await jpgDe(c, q);
+    if(blob.size <= tope) return blob;
+  }
+  return antes;   // foto rarísima donde ni así cabe: se entrega como antes
+}
+
+document.getElementById('btnDescargar').addEventListener('click', async ()=>{
   if(!img.natW){ alert('Sube una foto primero.'); return; }
-  const canvas = renderCanvas();
+  const blob = await montajeJpg();
   const link = document.createElement('a');
   link.download = nombreArchivoMontaje();
-  link.href = canvas.toDataURL('image/jpeg', 0.9);
-  link.click();
+  link.href = URL.createObjectURL(blob);
+  document.body.appendChild(link); link.click();
+  setTimeout(()=>{ URL.revokeObjectURL(link.href); link.remove(); }, 1500);
 });
 
 /* =====================  ENVÍO WHATSAPP / CORREO  ===================== */
@@ -949,8 +969,7 @@ document.getElementById('btnWhatsapp').addEventListener('click', async ()=>{
   const texto = encodeURIComponent(textoResumenPedido());
   if(img.natW && navigator.canShare){
     try{
-      const canvas = renderCanvas();
-      const blob = await new Promise(res=>canvas.toBlob(res,'image/jpeg',0.9));
+      const blob = await montajeJpg();
       const filePng = new File([blob], nombreArchivoMontaje(), {type:'image/jpeg'});
       if(navigator.canShare({files:[filePng]})){
         await navigator.share({files:[filePng], text: textoResumenPedido()});
