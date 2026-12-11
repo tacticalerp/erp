@@ -254,6 +254,7 @@ const r5 = v => Math.abs(v - Math.round(v/5)*5) <= 3 ? Math.round(v/5)*5 : v;   
 //  - la copia en espejo se mete 0,5 mm bajo la imagen (si no, queda una línea blanca por antialias)
 //  - se recorta la franja de borde aclarada que traen algunas exportaciones antes de reflejar
 const RENDER_DPI = 150, AVISO_BORDE_MM = 5, TRASLAPE_MM = 0.5, PAPEL_EXTRA_MM = 5;
+const AVISO_PESO_MB = 150, AVISO_PESO_TOTAL_MB = 250;   // se avisa antes de cargar un archivo (o un total) así de pesado
 const LIBRE = { cant:{}, pedida:{}, extra:0 };   // cant = piezas por hoja que el usuario fija a mano; pedida = cantidad total que pide el cliente por referencia
 const TIRADA = { ejemplares:1, extra:0 };          // catálogo: cuántos ejemplares y cuántas hojas de merma por cara
 const PREP = { aplicado:false, B:10, fringe:true, forzar:false, abierto:false, adv:false, analizando:false, analizado:false, progreso:0 };
@@ -323,16 +324,31 @@ async function cargarArchivos(fileList){
   const prog = $('progreso');
   if(S.pool.length && fileList && fileList.length){
     const suma = confirm('Ya hay archivos cargados.\n\nAceptar = SUMAR los nuevos a los que ya están.\nCancelar = REEMPLAZAR todo por los nuevos.');
-    if(!suma){ S.files = []; S.pool = []; S.nextId = 1; MED.aplicado = false; MED.analizado = false; MED.an = {}; MED.informe = null; TIN.aplicado = false; TIN.informe = null; PREP.aplicado = false; PREP.analizado = false; PREP.abierto = false; S.hojaVer = 0; }
+    if(!suma){ S.files.forEach(f=>{ if(f) liberarPjLuego(f.pj); }); S.files = []; S.pool = []; S.nextId = 1; MED.aplicado = false; MED.analizado = false; MED.an = {}; MED.informe = null; TIN.aplicado = false; TIN.informe = null; PREP.aplicado = false; PREP.analizado = false; PREP.abierto = false; S.hojaVer = 0; }
   }
+  // Conde 2026-12-11: un montaje con un archivo muy pesado bloqueó la pestaña (todo corre en el navegador y el diseño
+  // queda en memoria varias veces). Antes de leer uno pesado se avisa, con qué hacer; si acepta, se carga igual que siempre.
+  let cargado = S.files.reduce((a,f)=>a + (f && f.bytes ? f.bytes.length : 0), 0); const omitidos = [];
   for(const f of Array.from(fileList)){
+    const mb = f.size/1048576, totalMb = (cargado + f.size)/1048576;
+    if(mb > AVISO_PESO_MB || totalMb > AVISO_PESO_TOTAL_MB){
+      const esAi = /\.ai$/i.test(f.name);
+      const ok = confirm('«'+f.name+'» pesa '+Math.round(mb)+' MB'+(totalMb > mb + 1 ? ' (con lo ya cargado suman '+Math.round(totalMb)+' MB)' : '')+'.\n\n'
+        + 'El montaje se arma dentro del navegador y un archivo así de pesado puede bloquear la pestaña.\n\nPara evitarlo:\n'
+        + (esAi ? '• En Illustrator guárdalo como PDF, o como .ai SIN "conservar funciones de edición de Illustrator" (pesa casi la mitad).\n' : '')
+        + '• Si trae varios montajes, súbelos y descárgalos por separado.\n'
+        + '• Enciende "Optimizar imágenes a 300 ppp" (con la estación de diseño abierta).\n\n'
+        + 'Aceptar = cargarlo igual.   Cancelar = no cargarlo.');
+      if(!ok){ omitidos.push('«'+f.name+'» ('+Math.round(mb)+' MB)'); continue; }
+    }
+    cargado += f.size;
     try{
       prog.textContent = 'Leyendo ' + f.name + '…';
       const bytes = new Uint8Array(await f.arrayBuffer());
       await agregarArchivo(f.name, bytes);
     }catch(e){ console.error(e); prog.textContent = 'No se pudo leer ' + f.name + ': ' + e.message; return; }
   }
-  prog.textContent = '';
+  prog.textContent = omitidos.length ? 'No se cargó por pesado: ' + omitidos.join(', ') + '.' : '';
   $('archivos').value = '';
   autoAsignar();
   if($('nomArch') && !$('nomArch').value && S.files[0]) $('nomArch').value = String(S.files[0].nombre||'').replace(/\.[^.\/]*$/, '');
@@ -352,7 +368,7 @@ async function agregarArchivo(nombre, bytes){
   try{ if(window.pdfjsLib) S.files[fid].pj = await pdfjsLib.getDocument({ data: bytes.slice(0) }).promise; }catch(e){ console.warn('pdf.js no pudo abrir el archivo para el análisis', e); }
   const pages = doc.getPages();
   let thumbs = [];
-  try{ thumbs = await miniaturas(bytes, pages.length); }catch(e){ console.warn('sin miniaturas', e); }
+  try{ thumbs = await miniaturas(bytes, pages.length, S.files[fid].pj); }catch(e){ console.warn('sin miniaturas', e); }
   pages.forEach((p, i)=>{
     const mb = p.getMediaBox(), tb = p.getTrimBox();
     const conTrim = Math.abs(tb.width-mb.width)>0.5 || Math.abs(tb.height-mb.height)>0.5;
@@ -362,28 +378,42 @@ async function agregarArchivo(nombre, bytes){
   });
 }
 
-async function miniaturas(bytes, n){
+// pj: el documento de pdf.js que ya está abierto para el análisis. Antes se abría OTRA copia solo para las miniaturas y
+// nunca se cerraba: con un diseño de 200 MB eran ~200 MB más de memoria por archivo (y otra vez con cada "Preparar archivo"
+// o "Tintas"). Ahora se usa el mismo; si no lo hay, se abre uno y se cierra al terminar.
+async function miniaturas(bytes, n, pj){
   if(!window.pdfjsLib) return [];
-  const pdf = await pdfjsLib.getDocument({ data: bytes.slice(0) }).promise;
+  const propio = !pj;
+  const pdf = pj || await pdfjsLib.getDocument({ data: bytes.slice(0) }).promise;
   const out = [];
   const max = Math.min(n, 60);
-  for(let i=1;i<=max;i++){
-    const pg = await pdf.getPage(i);
-    const vp0 = pg.getViewport({scale:1});
-    const sc = 520/Math.max(vp0.width, vp0.height);
-    const vp = pg.getViewport({scale:sc});
-    const c = document.createElement('canvas'); c.width = Math.ceil(vp.width); c.height = Math.ceil(vp.height);
-    const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0,0,c.width,c.height);
-    await pg.render({ canvasContext: ctx, viewport: vp }).promise;
-    out.push(c.toDataURL('image/jpeg', 0.8));
+  try{
+    for(let i=1;i<=max;i++){
+      const pg = await pdf.getPage(i);
+      const vp0 = pg.getViewport({scale:1});
+      const sc = 520/Math.max(vp0.width, vp0.height);
+      const vp = pg.getViewport({scale:sc});
+      const c = document.createElement('canvas'); c.width = Math.ceil(vp.width); c.height = Math.ceil(vp.height);
+      const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0,0,c.width,c.height);
+      await pg.render({ canvasContext: ctx, viewport: vp }).promise;
+      out.push(c.toDataURL('image/jpeg', 0.8));
+      c.width = c.height = 0;                                  // suelta el lienzo ya
+      try{ pg.cleanup(); }catch(e){}                           // suelta las fotos descomprimidas de esa página (se recargan si hacen falta)
+    }
+  } finally {
+    if(propio) try{ pdf.destroy(); }catch(e){}
   }
   return out;
 }
+// Cierra un documento de pdf.js que ya no se usa (reemplazado o archivo quitado). Se espera un rato por si un análisis
+// que ya había empezado todavía lo está leyendo; así no se interrumpe nada.
+function liberarPjLuego(pj){ if(pj) setTimeout(()=>{ try{ pj.destroy(); }catch(e){} }, 120000); }
 
 // Quitar archivos para subir otros (el análisis y los sangrados se vuelven a calcular con lo que queda)
 function quitarArchivo(fid){
   const f = S.files[fid]; if(!f) return;
   if(!confirm('¿Quitar «'+f.nombre+'» del montaje?')) return;
+  liberarPjLuego(f.pj);
   S.files[fid] = null;
   S.pool = S.pool.filter(p=>p.fid!==fid);
   trasQuitar();
@@ -393,11 +423,12 @@ function quitarPagina(id){
   const p = S.pool.find(x=>x.id===id); if(!p) return;
   if(!confirm('¿Quitar solo la página '+(p.pidx+1)+' de «'+p.nombre+'»?')) return;
   S.pool = S.pool.filter(x=>x.id!==id);
-  if(!S.pool.some(x=>x.fid===p.fid)) S.files[p.fid] = null;
+  if(!S.pool.some(x=>x.fid===p.fid)){ liberarPjLuego(S.files[p.fid] && S.files[p.fid].pj); S.files[p.fid] = null; }
   trasQuitar();
 }
 function limpiarArchivos(){
   if(S.pool.length && !confirm('¿Quitar todos los archivos cargados?')) return;
+  S.files.forEach(f=>{ if(f) liberarPjLuego(f.pj); });
   S.files = []; S.pool = []; S.nextId = 1;
   trasQuitar();
 }
@@ -1889,9 +1920,11 @@ function svgMed(a, antes){
 async function refrescarArchivo(fid){
   const f = S.files[fid]; if(!f) return;
   f.doc = await PDFLib.PDFDocument.load(f.bytes, { ignoreEncryption:true });
+  const pjViejo = f.pj;
   try{ f.pj = await pdfjsLib.getDocument({ data: f.bytes.slice(0) }).promise; }catch(e){ f.pj = null; }
+  liberarPjLuego(pjViejo);   // el diseño anterior (antes de Preparar/Tintas) ya no se usa
   const pages = f.doc.getPages(); let thumbs = [];
-  try{ thumbs = await miniaturas(f.bytes, pages.length); }catch(e){}
+  try{ thumbs = await miniaturas(f.bytes, pages.length, f.pj); }catch(e){}
   S.pool.filter(p=>p.fid===fid).forEach(p=>{
     const pg = pages[p.pidx], mb = pg.getMediaBox(), tb = pg.getTrimBox();
     p.mb = { x:mb.x, y:mb.y, w:mb.width, h:mb.height }; p.tb = { x:tb.x, y:tb.y, w:tb.width, h:tb.height };
