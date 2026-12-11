@@ -2229,6 +2229,7 @@ function renderGuardados(){
    carátulas), material debajo y un marco gris fino (30%) que indica el límite del papel. Sin marcas de corte, sin sangrado, sin anillo. */
 const DPI_PRUEBA = 150;
 const PAPELES_PRUEBA = [[28,22],[35,25],[45,30],[50,33]];   // de menor a mayor área (cm); cada uno se prueba horizontal y vertical
+const TIT_PRUEBA = 3.2;   // mm de alto del nombre de cada pieza en la prueba (8,5 pt)
 const PR_EXTRA_V = 6.8, PR_EXTRA_H = 1.8;   // cm que ocupan arriba/abajo (logo, títulos, cota, material) y al lado (cota del alto)
 function paramsPrueba(){
   const n = (id,d)=>{ const v = parseFloat(document.getElementById(id).value); return isNaN(v) ? d : v; };
@@ -2349,7 +2350,33 @@ async function descargarPrueba(formato){
     if(h.escala<0.999){ doc.setFont('helvetica','bold'); doc.setFontSize(9); doc.setTextColor(185,28,28); doc.text('TAMANO REDUCIDO AL '+Math.round(h.escala*100)+'% - NO ES A TAMANO REAL', W-m, yo+m+14.5, { align:'right' }); doc.setFont('helvetica','normal'); }
     // piezas, centradas en la hoja
     const esc = h.escala, anchos = h.dms.map(d=>d.w*esc*mm), rowW = anchos.reduce((a,b)=>a+b,0) + (h.slots.length-1)*P.g*mm;
-    let x = xo + (Wu - rowW)/2; const yTop = yo + m + Math.max(10, Math.min(27, Hu - 2*m - h.rowH*esc*mm - 14));
+    let x = xo + (Wu - rowW)/2;
+    // Conde 2026-12-11: "cuando el tamaño de papel se modifica queda el nombre de la página pegado... y muchas veces hay
+    // espacio para distribuir: evitar que se monten textos". Antes la altura de las piezas salía de un rango fijo (10 a 27 mm
+    // bajo el margen) sin medir el encabezado, las cotas ni el material: en papel justo el nombre de la pieza caía sobre el
+    // encabezado, y con papel de sobra todo el aire quedaba abajo. Ahora se mide cada bloque (encabezado → nombre → pieza →
+    // cota y material → "Hoja n de m") y el espacio libre se reparte: un poco más de aire entre el nombre y la pieza, y el
+    // resto arriba y abajo del bloque. Si no hay espacio, se acerca el nombre a la pieza (mín. 2,5 mm) antes de montarlo.
+    const { yTop, sepTitulo, dCota = 5.5, dMat = null } = (()=>{
+      const lh = logoUrl ? 38*logoImg.naturalHeight/logoImg.naturalWidth : 0;
+      const finEncabezado = yo + m + Math.max(lh, h.escala<0.999 ? 15.5 : 10.5) + 2.5;
+      const piezaH = h.rowH*esc*mm, TIT = TIT_PRUEBA;
+      const conCotas = h.slots.some(sl=>sl.cotas), conMat = h.slots.some(sl=>materialDeSlot(sl));
+      const abajo = conCotas ? (conMat ? 15 : 9) : (conMat ? 7.5 : 0);          // cota y/o material bajo la pieza
+      const limite = yo + Hu - m - 1.5;                                          // el pie "Hoja n de m" va en el margen
+      let sep = 4, libre = limite - finEncabezado - TIT - sep - piezaH - abajo;
+      if(libre < 0){ sep = Math.max(2.5, sep + libre); libre = limite - finEncabezado - TIT - sep - piezaH - abajo; }
+      if(libre >= 0){
+        const extraSep = Math.min(libre*0.25, 4); sep += extraSep; libre -= extraSep;   // nombre un poco más separado de la pieza
+        return { yTop: finEncabezado + libre*0.45 + TIT + sep, sepTitulo: sep };        // y el resto, repartido arriba y abajo
+      }
+      // no cabe todo: primero que el nombre no se monte sobre el encabezado (abajo se aprieta la cota/material),
+      // pero sin que la pieza se salga del papel
+      const yT = Math.min(yo + Hu - 4 - piezaH, Math.max(finEncabezado + TIT + sep, limite - abajo - piezaH));
+      const resto = yo + Hu - (yT + piezaH) - 1;                                 // lo que queda bajo la pieza: cota y material se acercan
+      return { yTop: yT, sepTitulo: sep, dCota: Math.max(3.5, Math.min(5.5, resto - 6)), dMat: Math.max(3, Math.min(conCotas ? 13.5 : 6, resto - 0.5)) };
+    })();
+    const yTitulo = yTop - sepTitulo;   // base del nombre de cada pieza
     for(let i=0; i<h.slots.length; i++){
       const sl = h.slots[i], dm = h.dms[i], w = anchos[i], hh = dm.h*esc*mm, it = S.pool.find(q=>q.id===sl.poolId);
       if(it){
@@ -2374,15 +2401,15 @@ async function descargarPrueba(formato){
       }
       // título de la pieza
       doc.setFont('helvetica','bold'); doc.setFontSize(8.5); doc.setTextColor(40,40,40);
-      doc.text(recorta(String(sl.titulo||''), w+P.g*mm-4), x+w/2, yTop-4, { align:'center' });
+      doc.text(recorta(String(sl.titulo||''), w+P.g*mm-4), x+w/2, yTitulo, { align:'center' });
       const yb = yTop + hh;
       if(sl.cotas){   // cotas solo en carátulas (la hoja interior es más pequeña y el cliente no tiene por qué preguntarse por qué)
-        cotaPdf(doc, x, yb+5.5, x+w, yb+5.5, fmtCm(dm.w)+' cm');
+        cotaPdf(doc, x, yb+dCota, x+w, yb+dCota, fmtCm(dm.w)+' cm');
         const lado = (S.anilPos==='lateral' && sl.cara==='respaldo') ? x-6 : x+w+6;
         cotaPdf(doc, lado, yTop, lado, yb, fmtCm(dm.h)+' cm');
       }
       const mat = materialDeSlot(sl);
-      if(mat){ doc.setFont('helvetica','normal'); doc.setFontSize(7); doc.setTextColor(130,130,130); doc.text(recorta(mat, w+P.g*mm-4), x+w/2, yb + (sl.cotas ? 13.5 : 6), { align:'center' }); }
+      if(mat){ doc.setFont('helvetica','normal'); doc.setFontSize(7); doc.setTextColor(130,130,130); doc.text(recorta(mat, w+P.g*mm-4), x+w/2, yb + (sl.cotas ? (dMat === null ? 13.5 : dMat) : Math.min(6, dMat === null ? 6 : dMat)), { align:'center' }); }
       x += w + P.g*mm;
     }
     doc.setFont('helvetica','normal'); doc.setFontSize(7); doc.setTextColor(150,150,150);
