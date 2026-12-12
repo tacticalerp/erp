@@ -303,6 +303,38 @@
     return true;
   }
 
+  // Conde 2026-12-12 (auditoría): las páginas que no cargan precios_tactical.js (Montajes de impresión, Visor) no
+  // tenían el aviso flotante y sus alert() congelaban la pantalla. Versión mínima del mismo aviso, solo si falta.
+  function avisoRespaldo(){
+    if(typeof window.tacticalAviso === 'function') return;
+    let cont = null;
+    window.alertBloqueante = window.alert.bind(window);
+    window.tacticalAviso = function(msg, tipo){
+      msg = String(msg == null ? '' : msg);
+      tipo = tipo || (/^\s*(⚠|❌|🚫)|no se pudo|no puede|no tienes|escribe|ingresa|elige|selecciona|primero/i.test(msg) ? 'error' : /^\s*(✅|✔)|guardad[oa]|listo/i.test(msg) ? 'ok' : 'info');
+      const col = {error:['#fef2f2','#dc2626','#7f1d1d'], ok:['#f0fdf4','#16a34a','#14532d'], info:['#eff6ff','#2563eb','#1e3a8a']}[tipo] || ['#eff6ff','#2563eb','#1e3a8a'];
+      if(!cont || !cont.isConnected){
+        cont = document.createElement('div');
+        cont.style.cssText = 'position:fixed; top:14px; left:50%; transform:translateX(-50%); z-index:100000; display:flex; flex-direction:column; gap:8px; width:min(560px, calc(100vw - 24px)); pointer-events:none;';
+        (document.body || document.documentElement).appendChild(cont);
+      }
+      while(cont.children.length >= 4) cont.removeChild(cont.firstChild);
+      const t = document.createElement('div');
+      t.setAttribute('role', tipo === 'error' ? 'alert' : 'status');
+      t.style.cssText = 'pointer-events:auto; position:relative; background:' + col[0] + '; border:1px solid ' + col[1] + '; border-left:5px solid ' + col[1] + '; color:' + col[2] + '; border-radius:8px; padding:11px 34px 11px 14px; font:14px/1.45 system-ui, sans-serif; white-space:pre-line; box-shadow:0 6px 20px rgba(0,0,0,.15); cursor:pointer;';
+      t.textContent = msg;
+      const x = document.createElement('span'); x.textContent = '×'; x.setAttribute('aria-label', 'Cerrar');
+      x.style.cssText = 'position:absolute; top:6px; right:11px; font-size:1.3rem; line-height:1; opacity:.6;';
+      t.appendChild(x);
+      const quitar = function(){ if(t.parentNode) t.parentNode.removeChild(t); };
+      t.addEventListener('click', quitar);
+      cont.appendChild(t);
+      if(!(msg.length > 180 || msg.split('\n').length >= 3)) setTimeout(quitar, tipo === 'error' ? 9000 : 6000);
+    };
+    window.alert = function(m){ window.tacticalAviso(m); };
+  }
+  avisoRespaldo();
+
   function iniciar(){
     estilos();
     if(esCalc) iniciarBarra();

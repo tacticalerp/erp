@@ -588,6 +588,16 @@ const PRECIOS_DISENO_COSTO_REDUCIDO = (TACTICAL_PRECIOS_OVERRIDE.disenoReducido 
 const PRECIOS_ESCUDO_BAJOS_MONTOS_UMBRAL = (TACTICAL_PRECIOS_OVERRIDE.escudoUmbral != null) ? TACTICAL_PRECIOS_OVERRIDE.escudoUmbral : 150000;
 const PRECIOS_FONDO_SEGURIDAD_TRAMOS = TACTICAL_PRECIOS_OVERRIDE.fondoSeguridad || [[500000,0.09],[1000000,0.07],[3000000,0.05],[Infinity,0.03]];
 
+/* ---- TROQUELADO (Conde 2026-12-12, auditoría: antes estaba escrito a mano en cada calculadora; ahora se edita en el Panel) ---- */
+function preciosOverrideNum(clave, base){ return (TACTICAL_PRECIOS_OVERRIDE[clave] != null) ? TACTICAL_PRECIOS_OVERRIDE[clave] : base; }
+const PRECIOS_TROQUELADO_COP_MILLAR = preciosOverrideNum('troqueladoMillar', 35000);   // Bolsas, Cajas, Carpetas, Cubo Rubik: por millar o fracción
+const PRECIOS_TROQUELADO_ROMPECABEZAS = {
+  minimo: preciosOverrideNum('troqRompeMinimo', 60000),
+  millar: preciosOverrideNum('troqRompeMillar', 80000),             // 31-69 fichas
+  millarChico: preciosOverrideNum('troqRompeMillarChico', 40000),   // <=30 fichas: tarifa y piso
+  millarGrande: preciosOverrideNum('troqRompeMillarGrande', 100000), // >=70 fichas (línea Macro)
+};
+
 /* ---- Metadatos para el Panel de Precios (hub) ---- */
 const PRECIOS_CAMPOS_PANEL = [
   {grupo:"Papel / Sustratos", tipo:"sustratos", clave:"sustratos", base:PRECIOS_BASE_SUSTRATOS},
@@ -600,6 +610,13 @@ const PRECIOS_CAMPOS_PANEL = [
     {clave:"plastificadoM2", etiqueta:"Plastificado ($/m²)", base:950},
     {clave:"plastificadoPiso", etiqueta:"Plastificado (piso mínimo OT)", base:30000},
     {clave:"colaminadoM2", etiqueta:"Colaminado ($/m²)", base:900},
+  ]},
+  {grupo:"Troquelado", tipo:"simple", campos:[
+    {clave:"troqueladoMillar", etiqueta:"Troquelado Bolsas, Cajas, Carpetas y Cubo Rubik ($ por millar o fracción)", base:35000},
+    {clave:"troqRompeMinimo", etiqueta:"Rompecabezas: troquelado mínimo por trabajo ($, de 31 fichas en adelante)", base:60000},
+    {clave:"troqRompeMillar", etiqueta:"Rompecabezas 31-69 fichas ($ por millar)", base:80000},
+    {clave:"troqRompeMillarChico", etiqueta:"Rompecabezas hasta 30 fichas ($ por millar, también es el mínimo)", base:40000},
+    {clave:"troqRompeMillarGrande", etiqueta:"Rompecabezas 70 fichas o más, línea Macro ($ por millar)", base:100000},
   ]},
   {grupo:"Cartón corrugado C-620K (lista MIC 2026 — $ por hoja, + IVA)", tipo:"nivel1", clave:"cartonC620K", base:PRECIOS_BASE_CARTON_C620K, etiquetas:tacticalEtiquetasCarton(PRECIOS_BASE_CARTON_C620K, 'C-620K — ')},
   {grupo:"Cartón microcorrugado (lista MIC 2026 — $ por hoja, + IVA)", tipo:"nivel1", clave:"cartonMicro", base:PRECIOS_BASE_CARTON_MICRO, etiquetas:tacticalEtiquetasCarton(PRECIOS_BASE_CARTON_MICRO, '')},
