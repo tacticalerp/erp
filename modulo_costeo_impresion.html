@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tactical — Costeo de Impresión</title>
+<style>
+  /* Conde 2026-11-30: costeo de impresión digital (Ricoh Pro C5100S) vs litografía. Herramienta independiente: no usa precios
+     ni datos de las demás herramientas. La medición de tinta la hace un servicio en la nube (Railway, Ghostscript; código en la
+     carpeta costeo_impresion, FUERA de este repositorio) al que esta página le envía el arte con la sesión del ERP.
+     Los precios (tabla costeo_impresion_parametros) y el historial (costeo_impresion_historial) viven en Supabase con RLS por
+     rol; NO van en este archivo (el repositorio es público). */
+  :root { --primary:#cc0000; --secondary:#4a5568; --dark:#1a202c; --borde:#e2e8f0; --suave:#5d6978; --ok:#0f7a3d; }
+  * { box-sizing:border-box; }
+  body { font-family:'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background:#0d1015; margin:0; padding:10px; color:var(--dark); font-size:15px; line-height:1.45; }
+  .container { max-width:1180px; margin:0 auto; background:#12161d; border-radius:8px; box-shadow:0 4px 6px rgba(0,0,0,.35); overflow:hidden; border-top:5px solid var(--primary); }
+  header { background:var(--dark); color:#fff; padding:16px 20px; display:flex; justify-content:space-between; align-items:center; border-bottom:3px solid var(--primary); flex-wrap:wrap; gap:10px; }
+  header h2 { margin:0; font-size:1.4rem; letter-spacing:1px; }
+  header span.sub { font-size:.86rem; color:#cbd5e0; font-style:italic; display:block; }
+  .nav-btn-hub { background:var(--primary); color:#fff; border:none; padding:8px 16px; border-radius:4px; font-weight:bold; cursor:pointer; font-size:.9rem; }
+  .nav-btn-hub:hover { background:#b30000; }
+  #chip { display:inline-block; font-size:14px; font-weight:800; border-radius:18px; padding:6px 16px; margin-right:10px; }
+  main { padding:18px; display:grid; gap:16px; }
+  section { background:#fff; border:1px solid var(--borde); border-radius:8px; padding:16px; }
+  h3 { font-size:16px; margin:0 0 10px; }
+  .alerta { border-radius:6px; padding:9px 12px; margin:8px 0; font-size:14px; }
+  .alerta.aviso { background:#fff3cd; color:#7a5b00; border:1px solid #f0d98c; }
+  .alerta.error { background:#fde8e6; color:#b42318; border:1px solid #f5b5af; }
+  form { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; align-items:end; }
+  label { display:grid; gap:4px; font-size:13px; color:var(--suave); }
+  input, select { font:inherit; padding:8px 10px; border:1px solid #cbd5e0; border-radius:5px; background:#fff; color:var(--dark); }
+  button.accion { font:inherit; font-weight:700; padding:9px 14px; border:none; border-radius:5px; background:var(--primary); color:#fff; cursor:pointer; }
+  button.sec { font:inherit; padding:6px 10px; border:1px solid var(--primary); border-radius:5px; background:transparent; color:var(--primary); cursor:pointer; }
+  button:disabled { opacity:.55; cursor:wait; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th, td { padding:7px 9px; border-bottom:1px solid var(--borde); text-align:right; }
+  th:first-child, td:first-child { text-align:left; }
+  th { color:var(--suave); font-weight:600; font-size:12.5px; }
+  .tarjetas { display:grid; grid-template-columns:repeat(auto-fit,minmax(250px,1fr)); gap:12px; }
+  .tarjeta { border:1px solid var(--borde); border-radius:8px; padding:12px; }
+  .tarjeta.gana { border-color:var(--ok); box-shadow:0 0 0 1px var(--ok) inset; }
+  .tarjeta h4 { margin:0 0 6px; font-size:14px; color:var(--suave); }
+  .grande { font-size:24px; font-weight:700; }
+  .fila { display:flex; justify-content:space-between; gap:8px; font-size:14px; padding:2px 0; }
+  .fila span:first-child { color:var(--suave); }
+  .veredicto { font-size:16px; font-weight:600; margin:12px 0 0; }
+  .ok { color:var(--ok); }
+  details summary { cursor:pointer; font-weight:600; }
+  .params { display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:10px; margin-top:12px; }
+  .params h5 { grid-column:1/-1; margin:8px 0 0; font-size:12.5px; color:var(--suave); text-transform:uppercase; letter-spacing:.04em; }
+  .oculto { display:none; }
+  .tabla-scroll { overflow-x:auto; }
+  @media (max-width:640px) { main { padding:10px; } }
+</style>
+</head>
+<body>
+<div class="container">
+<header>
+  <div>
+    <h2>COSTEO DE IMPRESIÓN</h2>
+    <span class="sub">Ricoh Pro C5100S · digital vs. litografía (offset) · solo precio de impresión, sin papel</span>
+  </div>
+  <div>
+    <span id="chip"></span>
+    <button class="nav-btn-hub" onclick="location.href='TACTICAL_ERP_HUB.html'">Volver al Hub</button>
+  </div>
+</header>
+
+<main>
+  <div class="alerta aviso" id="ayuda" style="display:none">
+    El servicio que mide la tinta no responde. Si acaba de abrir la página, espere unos segundos; si sigue así, avise a soporte
+    (el servicio corre en la nube y pudo reiniciarse o no estar configurado todavía).
+  </div>
+  <div class="alerta aviso">
+    Los precios de tóner y los costos de desgaste son <b>estimados sin fuente verificada</b>. Revise y corrija los valores en
+    «Parámetros» antes de usar estos resultados para decidir o cotizar.
+  </div>
+
+  <section>
+    <h3>Nueva cotización</h3>
+    <form id="form">
+      <label>Archivo (PDF, .ai, .eps o imagen)
+        <input type="file" id="archivo" accept=".pdf,.ai,.eps,.ps,.jpg,.jpeg,.png,.tif,.tiff,.bmp,.webp" required>
+      </label>
+      <label>Pliego digital <select id="formato"></select></label>
+      <label>Cantidad de piezas <input type="number" id="cantidad" min="1" value="500" required></label>
+      <label>Piezas por pliego (vacío = automático) <input type="number" id="piezas" min="1" placeholder="automático"></label>
+      <label>Ancho cm (solo imágenes) <input type="number" id="ancho" min="0" step="0.1"></label>
+      <label>Alto cm (solo imágenes) <input type="number" id="alto" min="0" step="0.1"></label>
+      <button class="accion" id="calcular" type="submit">Calcular</button>
+    </form>
+    <p style="color:var(--suave);font-size:13px;margin:10px 0 0">
+      Cada página del archivo es una cara (2 páginas = tiro y retiro). El archivo debe estar al tamaño real de la pieza.
+      Los .ai deben guardarse con «Crear archivo compatible con PDF».
+    </p>
+    <div id="error" class="alerta error oculto"></div>
+  </section>
+
+  <section id="resultado" class="oculto"></section>
+
+  <section>
+    <h3>Historial</h3>
+    <div class="tabla-scroll"><table id="historial"></table></div>
+  </section>
+
+  <section>
+    <details>
+      <summary>Parámetros (tóner, desgaste, tarifas offset)</summary>
+      <div class="params" id="params"></div>
+      <p><button id="guardarParams" class="sec" type="button">Guardar parámetros</button> <span id="msgParams" style="color:var(--suave);font-size:13px"></span></p>
+    </details>
+  </section>
+</main>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="tactical-supabase.js?v=20261128a"></script>
+<script src="precios_tactical.js?v=20261212a"></script>
+<script>
+// URL pública del servicio de cálculo (Railway). Se llena al desplegarlo. Para pruebas: localStorage.costeo_api_url
+let COSTEO_API_URL = 'https://costeo-impresion-production.up.railway.app';  // Railway, desplegado 2026-12-12
+let BASE = '';
+try { BASE = (localStorage.getItem('costeo_api_url') || COSTEO_API_URL || '').replace(/\/+$/, ''); } catch (e) { BASE = COSTEO_API_URL; }
+const ROLES_PERMITIDOS = ['administrador', 'produccion'];  // costos internos: no los ve comercial ni diseño
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const cop = n => n == null ? '—' : '$' + Math.round(n).toLocaleString('es-CO');
+const cop1 = n => n == null ? '—' : '$' + Number(n).toLocaleString('es-CO', {minimumFractionDigits:1, maximumFractionDigits:1});
+const MAQ = {octavo:'Octavo de pliego', cuarto:'Cuarto de pliego', medio_pliego:'Medio pliego'};
+const SIN_SERVICIO = 'No se pudo conectar con el servicio de cálculo. Revise su internet y, si la sesión del ERP venció, recargue la página.';
+let CFG = null, conectado = false, ghostscriptOk = true;
+
+async function tokenSesion() {
+  const { data } = await tacticalSupabase.auth.getSession();
+  return data && data.session ? data.session.access_token : '';
+}
+async function api(ruta, opciones = {}, esperaMs = 600000) {
+  if (!BASE) throw new Error('El servicio de cálculo todavía no está configurado.');
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), esperaMs);
+  try {
+    const token = await tokenSesion();
+    const r = await fetch(BASE + ruta, {...opciones, signal: ctl.signal, headers: {...(token ? {Authorization: 'Bearer ' + token} : {}), ...(opciones.headers || {})}});
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || ('Error ' + r.status));
+    return d;
+  } catch (e) {
+    if (e.name === 'AbortError' || e instanceof TypeError) throw new Error(SIN_SERVICIO);
+    throw e;
+  } finally { clearTimeout(t); }
+}
+
+/* ---------- Estado del servicio de cálculo ---------- */
+function pintarChip() {
+  const c = $('chip');
+  const ok = conectado && ghostscriptOk;
+  c.textContent = !BASE ? '○ Servicio sin configurar' : (ok ? '● Servicio conectado' : (conectado ? '○ Servicio sin Ghostscript' : '○ Servicio desconectado'));
+  c.style.cssText = 'display:inline-block;font-size:14px;font-weight:800;border-radius:18px;padding:6px 16px;margin-right:10px;color:#fff;background:' + (ok ? '#1a7d3f' : '#7f1d1d');
+  $('ayuda').style.display = ok ? 'none' : 'block';
+}
+async function vigilar() {
+  if (!BASE) { conectado = false; pintarChip(); return; }
+  try {
+    const r = await fetch(BASE + '/salud', {cache: 'no-store'});
+    const d = await r.json();
+    conectado = !!d.ok; ghostscriptOk = d.ghostscript !== false;
+  } catch (e) { conectado = false; }
+  pintarChip();
+}
+
+/* ---------- Parámetros ---------- */
+const ETIQ = {
+  toner:'Tóner', precio_cop:'Precio (COP)', precio_usd:'Precio de lista (USD)', precio_usd_negro:'Precio de la unidad negra (USD)',
+  trm_cop_usd:'Dólar (COP por USD)', factor_importacion:'Factor de importación (flete y aranceles; 1,15 = +15%)',
+  rendimiento_paginas:'Rendimiento (páginas)',
+  _cobertura_iso:'Cobertura base del rendimiento (0,0875 = 8,75%)', _area_iso_cm2:'Área base del rendimiento (cm²)', _factor_rendimiento_real:'Factor de rendimiento real',
+  desgaste:'Desgaste de la máquina', precio_cop_negro:'Precio de la unidad negra (COP)', vida_paginas_a4:'Vida (páginas A4)',
+  por_canal:'Se cobra por color usado (1 = sí, 0 = no)', factor_negro:'Fracción que se cobra en caras solo negro (1 = todo)', tambor:'Tambor (cilindro)', revelador:'Revelador',
+  kit_mantenimiento:'Kit de mantenimiento 300K', fusor:'Fusor (banda, rodillo y limpieza)', banda_transferencia:'Banda de transferencia',
+  botella_residuo:'Botella de residuo', rodillos:'Rodillos y varios', servicio_tecnico_imprevistos:'Servicio técnico e imprevistos',
+  umbral_color_pct:'Cobertura mínima para contar una cara como color (%)', merma_hojas_color:'Hojas de ajuste por trabajo (con color)',
+  merma_hojas_negro:'Hojas de ajuste por trabajo (solo negro)', merma_pct:'Merma adicional (%)', margen_seguridad_pct:'Margen de seguridad sobre el costo (%)', pinza_digital_cm:'Pinza digital (cm)',
+  litografia:'Litografía (offset)', ctp_por_plancha:'CTP por plancha', millar_por_plancha:'Millar por plancha',
+  millar_medio_pliego_policromia_4x0:'Millar medio pliego policromía 4x0', recargo_retiro_policromia_pct:'Recargo retiro policromía (%)',
+  tolerancia_merma_millar:'Tolerancia de merma por millar (u)', umbral_canal_usado_pct:'Umbral de canal C/M/Y usado (%)',
+  umbral_negro_usado_pct:'Umbral de negro usado (%)', medio_pliego:'Medio pliego', cuarto:'Cuarto', octavo:'Octavo',
+};
+const OCULTAR = new Set(['maquina','hoja_max_cm','formatos_cm','papel','area_impresion_cm']);
+const etiqueta = k => ETIQ[k] || k.replaceAll('_', ' ');
+function hojas(obj, ruta, acc) {
+  for (const [k, v] of Object.entries(obj)) {
+    if (k.startsWith('_') && !(k in ETIQ)) continue;
+    if (OCULTAR.has(k) && ruta.length === 0) continue;
+    if (v && typeof v === 'object' && !Array.isArray(v)) hojas(v, [...ruta, k], acc);
+    else if (typeof v === 'number') acc.push([[...ruta, k], v]);
+  }
+  return acc;
+}
+function pintarParams() {
+  const caja = $('params'); caja.innerHTML = '';
+  let previo = '';
+  for (const [ruta, v] of hojas(CFG, [], [])) {
+    const grupo = ruta.length > 1 ? ruta.slice(0, -1).map(etiqueta).join(' › ') : 'General';
+    if (grupo !== previo) { caja.insertAdjacentHTML('beforeend', `<h5>${esc(grupo)}</h5>`); previo = grupo; }
+    const l = document.createElement('label'); l.append(etiqueta(ruta[ruta.length - 1]));
+    const i = document.createElement('input'); i.type = 'number'; i.step = 'any'; i.value = v; i.dataset.ruta = JSON.stringify(ruta);
+    l.append(i); caja.append(l);
+  }
+  // De dónde sale cada valor (para poder verificarlo y reemplazarlo por facturas propias)
+  const fu = [];
+  if (CFG._nota) fu.push(['General', CFG._nota]);
+  if (CFG.toner && CFG.toner._fuente) fu.push(['Tóner (precio)', CFG.toner._fuente]);
+  if (CFG.toner && CFG.toner._nota) fu.push(['Tóner (rendimiento)', CFG.toner._nota]);
+  if (CFG.desgaste && CFG.desgaste._nota) fu.push(['Desgaste', CFG.desgaste._nota]);
+  Object.entries(CFG.desgaste || {}).forEach(([k, v]) => { if (v && v.fuente) fu.push([etiqueta(k), v.fuente]); });
+  caja.insertAdjacentHTML('beforeend', '<h5>De dónde sale cada valor</h5><div style="grid-column:1/-1;font-size:13px;color:var(--suave)">' +
+    fu.map(([a, b]) => `<p style="margin:4px 0"><b>${esc(a)}:</b> ${esc(b)}</p>`).join('') + '</div>');
+}
+$('guardarParams').onclick = async () => {
+  const nuevo = JSON.parse(JSON.stringify(CFG));
+  document.querySelectorAll('#params input').forEach(i => {
+    const ruta = JSON.parse(i.dataset.ruta); let o = nuevo;
+    ruta.slice(0, -1).forEach(k => o = o[k]);
+    const n = parseFloat(i.value); if (!Number.isNaN(n)) o[ruta[ruta.length - 1]] = n;
+  });
+  try {
+    const perfil = window.tacticalUsuarioPerfil || {};
+    const { error } = await tacticalSupabase.from('costeo_impresion_parametros')
+      .upsert({ id: 1, config: nuevo, actualizado_en: new Date().toISOString(), actualizado_por: perfil.nombre || perfil.email || '' });
+    if (error) throw new Error(perfil.rol === 'administrador' ? error.message : 'Solo el administrador puede cambiar los parámetros.');
+    CFG = nuevo; pintarParams(); $('msgParams').textContent = 'Guardado.';
+  } catch (e) { $('msgParams').textContent = e.message; }
+};
+
+/* ---------- Resultado ---------- */
+function pintarResultado(r) {
+  const L = r.litografia, gDig = L.conviene === 'digital', gOff = L.conviene === 'offset';
+  const avisos = [...(r.avisos || []), ...(L.avisos || [])].map(a => `<div class="alerta aviso">${esc(a)}</div>`).join('');
+  const caras = r.detalle_caras.map(c => `<tr><td>Cara ${c.numero} (${c.ancho_cm} × ${c.alto_cm} cm${c.modo ? ' · ' + c.modo : ''})</td>
+      <td>${c.C.toFixed(1)}</td><td>${c.M.toFixed(1)}</td><td>${c.Y.toFixed(1)}</td><td>${c.K.toFixed(1)}</td>
+      <td>${c.total_pct.toFixed(1)}</td><td>${cop(c.toner_total_cop)}</td><td>${cop(c.desgaste_cop)}</td></tr>`).join('');
+  const curva = L.curva.map(c => `<tr ${c.cantidad === r.cantidad_piezas ? 'style="font-weight:700"' : ''}>
+      <td>${c.cantidad.toLocaleString('es-CO')}</td><td>${cop(c.digital_cop)}</td><td>${cop1(c.digital_unit)}</td>
+      <td>${cop(c.offset_cop)}</td><td>${cop1(c.offset_unit)}</td><td class="${c.conviene === 'offset' ? '' : 'ok'}">${c.conviene === 'offset' ? 'Offset' : 'Digital'}</td></tr>`).join('');
+  const eq = L.punto_equilibrio_piezas == null
+    ? 'En el rango analizado (hasta 50.000 piezas) el digital siempre sale más barato.'
+    : `El offset empieza a salir más barato desde unas <b>${L.punto_equilibrio_piezas.toLocaleString('es-CO')}</b> piezas.`;
+  $('resultado').classList.remove('oculto');
+  $('resultado').innerHTML = `
+    <h3>Resultado · ${esc(r.archivo)}</h3>
+    ${avisos}
+    <div class="tarjetas">
+      <div class="tarjeta ${gDig ? 'gana' : ''}">
+        <h4>Digital · Ricoh Pro C5100S</h4>
+        <div class="grande">${cop(r.digital_total_cop)}</div>
+        <div class="fila"><span>Por pieza</span><b>${cop1(r.digital_unitario_cop)}</b></div>
+        <div class="fila"><span>Pliego ${esc(r.formato)} (${r.pliego_cm.join(' × ')} cm)</span><b>${r.pliegos} pliegos</b></div>
+        <div class="fila"><span>Piezas por pliego</span><b>${r.piezas_por_pliego}</b></div>
+        <div class="fila"><span>Hojas de ajuste de máquina (incluidas)</span><b>${r.hojas_merma_fijas ?? 0}</b></div>
+        <div class="fila"><span>Tóner por pliego</span><b>${cop(r.costo_pliego_cop.toner)}</b></div>
+        <div class="fila"><span>Desgaste por pliego</span><b>${cop(r.costo_pliego_cop.desgaste)}</b></div>
+        ${r.costo_pliego_cop.margen_seguridad ? `<div class="fila"><span>Margen de seguridad</span><b>${cop(r.costo_pliego_cop.margen_seguridad)}</b></div>` : ''}
+        <div class="fila"><span>Costo por pliego</span><b>${cop(r.costo_pliego_cop.total)}</b></div>
+      </div>
+      <div class="tarjeta ${gOff ? 'gana' : ''}">
+        <h4>Litografía · ${esc(MAQ[L.maquina] || L.maquina)}</h4>
+        <div class="grande">${cop(L.litografia_total_cop)}</div>
+        <div class="fila"><span>Por pieza</span><b>${cop1(L.litografia_unitario_cop)}</b></div>
+        <div class="fila"><span>Piezas por pasada</span><b>${L.piezas_por_pasada}</b></div>
+        <div class="fila"><span>Pasadas · millares cobrados</span><b>${L.pasadas.toLocaleString('es-CO')} · ${L.millares}</b></div>
+        <div class="fila"><span>Tintas tiro / retiro</span><b>${L.tintas_tiro} / ${L.tintas_retiro}</b></div>
+        <div class="fila"><span>Planchas CTP (${L.planchas})</span><b>${cop(L.costo_ctp_cop)}</b></div>
+        <div class="fila"><span>Millares</span><b>${cop(L.costo_millares_cop)}</b></div>
+        ${L.recargo_retiro_cop ? `<div class="fila"><span>Recargo retiro</span><b>${cop(L.recargo_retiro_cop)}</b></div>` : ''}
+      </div>
+    </div>
+    <p class="veredicto">Para ${r.cantidad_piezas.toLocaleString('es-CO')} piezas conviene <span class="ok">${gOff ? 'litografía' : 'digital'}</span>
+      (diferencia ${cop(L.ahorro_cop)}). <span style="font-weight:400;font-size:14px">${eq}</span></p>
+    <h3 style="margin-top:16px">Cobertura por cara (% del área, medida real)</h3>
+    <div class="tabla-scroll"><table>
+      <tr><th>Cara</th><th>C %</th><th>M %</th><th>Y %</th><th>K %</th><th>Total %</th><th>Tóner/pliego</th><th>Desgaste</th></tr>${caras}
+    </table></div>
+    <h3 style="margin-top:16px">Digital vs. litografía por cantidad</h3>
+    <div class="tabla-scroll"><table>
+      <tr><th>Cantidad</th><th>Digital total</th><th>Digital c/u</th><th>Offset total</th><th>Offset c/u</th><th>Conviene</th></tr>${curva}
+    </table></div>
+    <p style="color:var(--suave);font-size:13px">${esc(L.nota)}</p>`;
+}
+
+/* ---------- Historial ---------- */
+async function cargarHistorial() {
+  const { data, error } = await tacticalSupabase.from('costeo_impresion_historial')
+    .select('id,creado_en,archivo,formato,cantidad,digital_total,offset_total,conviene').order('creado_en', {ascending: false}).limit(300);
+  if (error) throw new Error('No se pudo leer el historial: ' + error.message);
+  const filas = (data || []).map(f => ({...f, fecha: new Date(f.creado_en).toLocaleString('es-CO', {dateStyle:'short', timeStyle:'short'})}));
+  $('historial').innerHTML = `<tr><th>Fecha</th><th>Archivo</th><th>Pliego</th><th>Cantidad</th><th>Digital</th><th>Offset</th><th>Conviene</th><th></th></tr>` +
+    (filas.map(f => `<tr><td>${esc(f.fecha)}</td><td>${esc(f.archivo)}</td><td>${esc(f.formato)}</td>
+      <td>${f.cantidad.toLocaleString('es-CO')}</td><td>${cop(f.digital_total)}</td><td>${cop(f.offset_total)}</td>
+      <td>${f.conviene === 'offset' ? 'Offset' : 'Digital'}</td><td><button class="sec" data-id="${f.id}">Ver</button></td></tr>`).join('')
+      || '<tr><td colspan="8" style="text-align:left;color:var(--suave)">Todavía no hay cotizaciones.</td></tr>');
+  $('historial').querySelectorAll('button[data-id]').forEach(b => b.onclick = async () => {
+    const { data, error } = await tacticalSupabase.from('costeo_impresion_historial').select('resultado').eq('id', b.dataset.id).maybeSingle();
+    if (error || !data) { $('error').textContent = 'No se pudo abrir esa cotización.'; $('error').classList.remove('oculto'); return; }
+    pintarResultado(data.resultado);
+    $('resultado').scrollIntoView({behavior:'smooth'});
+  });
+}
+
+/* ---------- Formulario ---------- */
+$('form').onsubmit = async e => {
+  e.preventDefault();
+  const f = $('archivo').files[0]; if (!f) return;
+  const q = new URLSearchParams({formato: $('formato').value, cantidad: $('cantidad').value, piezas: $('piezas').value,
+                                 ancho_cm: $('ancho').value, alto_cm: $('alto').value});
+  $('error').classList.add('oculto'); $('calcular').disabled = true; $('calcular').textContent = 'Midiendo cobertura…';
+  try {
+    if (!CFG) throw new Error('Todavía no se cargaron los parámetros; espere un momento o recargue la página.');
+    // Cuerpo: 4 bytes con el largo de los parámetros + parámetros (JSON) + archivo. El servicio no guarda nada.
+    const cfgBytes = new TextEncoder().encode(JSON.stringify(CFG));
+    const cab = new Uint8Array(4); new DataView(cab.buffer).setUint32(0, cfgBytes.length);
+    const r = await api('/cotizar?' + q, {method:'POST', body: new Blob([cab, cfgBytes, f]), headers: {'X-Filename': encodeURIComponent(f.name)}});
+    pintarResultado(r);
+    $('resultado').scrollIntoView({behavior:'smooth'});
+    const L = r.litografia, perfil = window.tacticalUsuarioPerfil || {};
+    const { error } = await tacticalSupabase.from('costeo_impresion_historial').insert({
+      creado_por: perfil.nombre || perfil.email || '', archivo: r.archivo, formato: r.formato, cantidad: r.cantidad_piezas,
+      piezas: r.piezas_por_pliego, digital_total: r.digital_total_cop, digital_unitario: r.digital_unitario_cop,
+      offset_total: L.litografia_total_cop, conviene: L.conviene, resultado: r });
+    if (error) { $('error').textContent = 'Se calculó, pero no se pudo guardar en el historial: ' + error.message; $('error').classList.remove('oculto'); }
+    else cargarHistorial().catch(() => {});
+  } catch (err) { $('error').textContent = err.message; $('error').classList.remove('oculto'); }
+  finally { $('calcular').disabled = false; $('calcular').textContent = 'Calcular'; }
+};
+
+async function iniciarDatos() {
+  try {
+    // Parámetros: los guardados en Supabase; si todavía no hay, los de fábrica del servicio (estimados).
+    const { data, error } = await tacticalSupabase.from('costeo_impresion_parametros').select('config').eq('id', 1).maybeSingle();
+    if (error) throw new Error('No se pudieron leer los parámetros: ' + error.message + ' (¿ya se corrió migracion_costeo_impresion.sql?)');
+    CFG = data && data.config ? data.config : await api('/config-defecto', {}, 15000);
+    $('formato').innerHTML = Object.entries(CFG.formatos_cm).map(([k, v]) => `<option value="${esc(k)}">${esc(k)} (${v[0]} × ${v[1]} cm)</option>`).join('');
+    pintarParams(); await cargarHistorial();
+  } catch (e) { $('error').textContent = e.message; $('error').classList.remove('oculto'); }
+}
+
+// Solo roles autorizados (misma matriz que la tarjeta del Hub).
+window.tacticalOnLogin = async function(){
+  const rol = window.tacticalUsuarioPerfil && window.tacticalUsuarioPerfil.rol;
+  if(!ROLES_PERMITIDOS.includes(rol)){
+    alert('No tienes permiso para entrar a este módulo.');
+    location.href = 'TACTICAL_ERP_HUB.html';
+    return;
+  }
+  iniciarDatos();
+};
+pintarChip(); vigilar(); setInterval(vigilar, 15000);
+</script>
+<script src="tactical-ui.js?v=20261109d"></script>
+</body>
+</html>
