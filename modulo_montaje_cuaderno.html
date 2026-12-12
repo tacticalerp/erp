@@ -329,7 +329,7 @@
     </div>
   </details>
   <details class="acc panel">
-    <summary><span class="t">Montajes guardados (se borran solos a los 30 días)</span></summary>
+    <summary><span class="t">Montajes guardados (se borran solos a los 3 meses)</span></summary>
     <div class="acc-cuerpo">
       <input type="text" id="gBusca" placeholder="Buscar por cliente u OT" oninput="renderGuardados()" style="max-width:340px;margin-bottom:8px;">
   <div id="guardados"><span class="hint">Cargando…</span></div>
@@ -355,7 +355,7 @@ if(window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.clou
 
 /* ======================= ESTADO ======================= */
 const ROLES_PERMITIDOS = ['administrador','comercial','diseno','produccion'];
-const DIAS_RETENCION = 30;
+const DIAS_RETENCION = 90;   // Conde 2026-12-12: 3 meses (antes 30). Mismo número en KANBAN_MONTAJE_DIAS del Hub.
 const S = { enc:'anillado', modo:'cuaderno', calHojas:12, calCaras:'doble', calBaseW:'', calBaseH:'', calBaseAnillo:'si', calDetalle:'', calHojasPrev:0, mat:{}, plastCar:'', piezas:[], waCom:'', nomCom:'', waCli:'', ultimaUrlPdf:'', ot:'', cliente:'', cantidad:'', ancho:17, alto:24, anilPos:'lateral', anilColor:'blanco', anilEntra:1, anilPaso:0.8467, tapaTipo:'dura', cartonCal:1.5, hojasTaco:100, gramTaco:70, hojasIns:0, gramIns:150, hojasGuar:0, gramGuar:150, calibreManual:0, sobrante:null, reduccion:0.5, margenMin:0.7, margenAnillo:1.3, margenLibre:1.2, anilCobertura:'total', ver:false,
   guardas:0, insertos:[], interior:'Hoja interior (cuadrícula)', slots:[], extras:[], pool:[], sel:null };
 let cotizaciones = [];
@@ -1849,7 +1849,7 @@ function cargarContactos(){ try{ const o = JSON.parse(localStorage.getItem('tact
 
 /* Conde 2026-12-02: TODOS los archivos del montaje siguen el mismo patrón, fáciles de encontrar: «CLIENTE DIC 02 <tipo> OT-2609-95»
    (cliente primero, fecha de 3 letras sin año -la OT ya lleva año y mes-, tipo, OT; espacios en vez de guiones bajos):
-     PDF / JPG del montaje      CLIENTE DIC 02 montaje OT-2609-95.pdf   (.jpg)
+     PDF / JPG del montaje      CLIENTE DIC 02 OT-2609-95.pdf   (.jpg)   (Conde 2026-12-12: sin la palabra «montaje»)
      Prueba de impresión        CLIENTE DIC 02 prueba OT-2609-95.pdf    (JPG: «… (hoja 2).jpg»)
      Proyecto                   CLIENTE DIC 02 PROYECTO OT-2609-95.montaje.json   (PROYECTO en mayúscula: se distingue de los PDF/JPG)
    El cliente se recorta a 25 caracteres (en palabra completa) para no pasar el límite de ruta de Windows. Los proyectos y PDF guardados con el
@@ -1862,9 +1862,9 @@ function nombreBase(tipo){
   if(cliente.length > 25){ const corte = cliente.lastIndexOf(' ', 25); cliente = cliente.slice(0, corte >= 12 ? corte : 25); }   // corta en palabra completa si se puede
   cliente = cliente.replace(/[ .&,-]+$/g,'') || 'SIN CLIENTE';
   const ot = limpiar(S.ot) || 'SIN OT';
-  return cliente + ' ' + MESES_3[hoy.getMonth()] + ' ' + String(hoy.getDate()).padStart(2,'0') + ' ' + tipo + ' ' + ot;
+  return cliente + ' ' + MESES_3[hoy.getMonth()] + ' ' + String(hoy.getDate()).padStart(2,'0') + ' ' + (tipo ? tipo + ' ' : '') + ot;
 }
-function nombreArchivo(tipo){ return nombreBase(tipo || 'montaje'); }   // sin extensión: quien llama agrega .pdf / .jpg
+function nombreArchivo(tipo){ return nombreBase(tipo || ''); }   // sin extensión: quien llama agrega .pdf / .jpg (el montaje va sin palabra de tipo)
 function nombreProyecto(){ return nombreBase('PROYECTO') + '.montaje.json'; }
 function faltantes(){ return S.slots.filter(s=>!s.poolId && !s.blanco).map(s=>s.titulo); }
 function confirmarFaltantes(){
@@ -2167,11 +2167,29 @@ async function guardarNube(){
       fichaId = el.fichaId; rotuloProducto = el.rotulo;
     }
   }
+  // Conde 2026-12-12: "que producción no trabaje con un montaje antiguo sin los últimos ajustes del cliente" -> un solo montaje
+  // vigente por OT (o por producto de la OT): al guardar uno nuevo se borran los anteriores del mismo ámbito (archivos + fila).
+  let anteriores = [];
+  if(S.ot){
+    try{
+      let r = await tacticalSupabase.from('montajes_cuaderno').select('id, ot, ficha_id, ruta_pdf, ruta_jpg, created_at').order('created_at', { ascending:false }).limit(300);
+      if(r.error && /ficha_id/.test(r.error.message||'')) r = await tacticalSupabase.from('montajes_cuaderno').select('id, ot, ruta_pdf, ruta_jpg, created_at').order('created_at', { ascending:false }).limit(300);
+      const k = String(S.ot).trim().toUpperCase();
+      // de un producto: reemplaza los de ese producto. De toda la OT: reemplaza todos los de la OT (también los de cada producto).
+      anteriores = (r.data || []).filter(m => String(m.ot||'').trim().toUpperCase() === k && (!fichaId || m.ficha_id === fichaId));
+    }catch(e){ console.warn('No se pudieron revisar los montajes anteriores:', e); }
+    if(anteriores.length){
+      const ult = new Date(anteriores[0].created_at).toLocaleString('es-CO', { dateStyle:'medium', timeStyle:'short' });
+      if(!confirm('Ya hay ' + (anteriores.length > 1 ? anteriores.length + ' montajes guardados' : 'un montaje guardado') + ' de la ' + (/^ot/i.test(String(S.ot).trim()) ? '' : 'OT ') + S.ot + (rotuloProducto ? ' (' + rotuloProducto + ')' : '') + ' (el último del ' + ult + ').\n\nAl guardar este, ' + (anteriores.length > 1 ? 'los anteriores se borran' : 'el anterior se borra') + ' y producción solo verá el nuevo.\n\n¿Guardar y reemplazar?')){ msg.textContent = ''; return; }
+    }
+  }
   msg.style.color = '#1e3a5f'; msg.textContent = 'Guardando…';
   try{
     dibujarMontaje();
     const [pdf, jpg] = [await pdfBlob(), await canvasABlob('image/jpeg', 0.88)];
-    const base = `montajes/${(S.ot||'sinOT').replace(/[^\w\-]+/g,'_')}/${Date.now()}`;
+    // nombre del archivo igual al de las descargas («CLIENTE DIC 11 OT-2612-338»), sin tildes ni símbolos raros para el almacenamiento
+    const nomNube = nombreArchivo().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9 ._()-]+/g, ' ').replace(/\s+/g, ' ').trim() || 'montaje';
+    const base = `montajes/${(S.ot||'sinOT').replace(/[^\w\-]+/g,'_')}/${Date.now()}/${nomNube}`;
     const bucket = tacticalSupabase.storage.from(TACTICAL_STORAGE_BUCKET);
     const r1 = await bucket.upload(base+'.pdf', pdf, { contentType:'application/pdf', upsert:true });
     if(r1.error) throw r1.error;
@@ -2184,7 +2202,18 @@ async function guardarNube(){
     const { error } = await tacticalSupabase.from('montajes_cuaderno').insert(fila);
     if(error){ await bucket.remove([base+'.pdf', base+'.jpg']); throw error; }
     S.ultimaUrlPdf = fila.url_pdf;
-    msg.style.color = '#1a7d3f'; msg.textContent = 'Guardado en la nube' + (rotuloProducto ? ' para el ' + rotuloProducto + ' de la OT' : '') + '. Se borra solo a los '+DIAS_RETENCION+' días.';
+    // ya quedó el nuevo: se borran las versiones anteriores (si algo falla aquí, el nuevo igual quedó guardado)
+    let borradas = 0;
+    if(anteriores.length){
+      try{
+        const rutasViejas = anteriores.flatMap(m => [m.ruta_pdf, m.ruta_jpg]).filter(Boolean);
+        if(rutasViejas.length) await bucket.remove(rutasViejas);
+        const { error: eDel } = await tacticalSupabase.from('montajes_cuaderno').delete().in('id', anteriores.map(m => m.id));
+        if(!eDel) borradas = anteriores.length;
+      }catch(e){ console.warn('No se pudieron borrar los montajes anteriores:', e); }
+    }
+    const mb = ((pdf.size + jpg.size) / 1048576).toLocaleString('es-CO', { maximumFractionDigits:1 });
+    msg.style.color = '#1a7d3f'; msg.textContent = 'Guardado en la nube (' + mb + ' MB)' + (rotuloProducto ? ' para el ' + rotuloProducto + ' de la OT' : '') + '.' + (borradas ? ' Se reemplazó ' + (borradas > 1 ? 'a los ' + borradas + ' anteriores' : 'al anterior') + ': producción ve solo este.' : (anteriores.length ? ' ⚠ No se pudo borrar el anterior: en el Kanban el nuevo sale primero.' : '')) + ' Se borra solo a los 3 meses.';
     cargarGuardados();
   } catch(e){
     console.error(e);

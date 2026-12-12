@@ -422,6 +422,8 @@
         .kanban-card { background:white; border:1px solid #e2e8f0; border-radius:6px; padding:10px 12px; margin-bottom:10px; box-shadow:0 1px 3px rgba(0,0,0,0.06); border-left:4px solid var(--kb-ac, var(--secondary)); cursor:grab; }
         .kanban-card.urgente { box-shadow:0 0 0 2px var(--peligro); }
         .kb-col-tag { display:inline-block; color:#fff; border-radius:3px; padding:0 6px; font-size:0.66rem; font-weight:700; margin-left:4px; white-space:nowrap; vertical-align:1px; }
+        .kb-ot-tag { background:#1e3a5f; font-size:0.7rem; font-weight:800; letter-spacing:0.02em; cursor:text; }
+        .kb-ico-ot { font-weight:900; font-size:0.82rem; letter-spacing:0.03em; line-height:1; }
         /* Título que se abre en párrafos al tocarlo (una línea por cada coma / punto) */
         .kb-tit-click { cursor:pointer; }
         .kb-tit-par { display:none; }
@@ -7956,7 +7958,10 @@
           const comercialHtml = comercial ? ' <span title="Comercial encargado -- a quien preguntar si hay dudas" style="display:inline-block; font-size:0.7rem; background:#edf2f7; color:#2d3748; border-radius:10px; padding:1px 8px; margin-left:4px; white-space:nowrap;">' + resumenCotEsc(comercial) + '</span>' : '';
           const colorCol = KANBAN_COLUMNA_COLOR[f.columna];
           const etiquetaCol = colorCol ? ` <span class="kb-col-tag" style="background:${colorCol.ac};" title="Columna: ${KANBAN_COLUMNA_NOMBRE[f.columna]||''}">${KANBAN_COLUMNA_CORTO[f.columna]||''}</span>` : '';
-          return nombreHtml + comercialHtml + etiquetaCol;
+          // Conde 2026-12-12: la OT más notoria, en un recuadro igual al de la etapa (Diseño/Producción) y justo a su lado; antes iba
+          // como texto gris al final y solo en la ficha abierta. Un clic la selecciona completa para copiarla (kb-sel-ot).
+          const etiquetaOt = f.ot ? ` <span class="kb-col-tag kb-ot-tag kb-sel kb-sel-ot" title="Orden de trabajo · un clic la selecciona para copiarla (Ctrl+C)">${resumenCotEsc(f.ot)}</span>` : '';
+          return nombreHtml + comercialHtml + ((etiquetaCol || etiquetaOt) ? ' <span style="white-space:nowrap;">' + etiquetaCol + etiquetaOt + '</span>' : '');
         }
         // ============ CARRUSEL DE FOTOS POR PRODUCTO (Conde 2026-10-19) ============
         // "cuando el mismo cliente aprobó varios rompecabezas... un carrusel donde se puedan ver las diferentes fotos y cada foto
@@ -8056,7 +8061,7 @@
            NO se crea ningún enlace al crear la ficha (el montaje casi siempre se hace después): la ficha BUSCA el montaje de su OT cuando
            se muestra. Los montajes viven máximo 30 días (se borran solos, Conde 2026-12-02: no hace falta más). Consulta liviana (7 columnas,
            máx. 300 filas), solo con el Kanban abierto, como mucho cada 5 min y al abrir el panel del montaje (cuidado con el egress). */
-        const KANBAN_MONTAJE_DIAS = 30;
+        const KANBAN_MONTAJE_DIAS = 90;   // Conde 2026-12-12: 3 meses (igual que DIAS_RETENCION en modulo_montaje_cuaderno.html)
         let kanbanMontajes = [], kanbanMontajesCargadoEn = 0, kanbanMontajesCargando = false, kanbanMontajesDisponible = true;
         function kanbanMontOt(ot){ return String(ot || '').trim().toUpperCase(); }
         function kanbanMontEsc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
@@ -8253,7 +8258,7 @@
             <div style="font-size:0.68rem; text-transform:uppercase; letter-spacing:0.03em; color:#64748b; font-weight:bold;">${dotsHtml}${ticon('fileText')}Descripción</div>
             <div class="kanban-card-title" ${tituloEsLargo?'onclick="event.stopPropagation(); this.classList.toggle(\'expandido\')"':''}>${tituloHtml}</div>
             ${kanbanFormasHtml(f)}
-            <div class="kanban-card-meta kb-sel">${ticon('user')}${kanbanClienteYComercialHtml(f)}${f.ot?` — <span class="kb-sel kb-sel-ot" title="Un clic selecciona la OT completa para copiarla (Ctrl+C)">${f.ot}</span>`:''}${f.origen==='manual'?' — Servicio Express':''}</div>
+            <div class="kanban-card-meta kb-sel">${ticon('user')}${kanbanClienteYComercialHtml(f)}${f.origen==='manual'?' — Servicio Express':''}</div>
             ${f.entrega?`<div class="kanban-card-meta">${ticon('truck')}Entrega: ${f.entrega}</div>`:''}
             ${f.responsable?`<div class="kanban-card-meta">${ticon('fileText')}Notas: ${f.responsable}</div>`:''}
             ${aprobacionHtml}
@@ -8384,7 +8389,7 @@
             <div class="kb-ico-fila">
               ${f.origen==='b2c' ? plotterBotonHtml(f) : ''}
               ${f.origen!=='b2c' ? `<button type="button" class="kb-ico kb-ico-azul kb-tip-izq" data-tip="Ver Orden de Producción" aria-label="Ver Orden de Producción" onclick="verOrdenProduccionFicha('${f.id}')">${ticon('factory',{noMargin:true,size:15})}<span class="kb-ico-txt">OP</span></button>` : ''}
-              ${(f.origen!=='b2c' && f.ot) ? `<button type="button" class="kb-ico kb-ico-azul kb-tip-izq" data-tip="Ver montaje (insertos, anillado)" aria-label="Ver montaje" onclick="kanbanMontajeAbrir('${f.id}')">${ticon('notebook',{noMargin:true,size:15})}<span class="kb-ico-txt">Montaje</span></button>` : ''}
+              ${(f.origen!=='b2c' && f.ot) ? `<button type="button" class="kb-ico kb-ico-azul kb-tip-izq" data-tip="Ver montaje (insertos, anillado)" aria-label="Ver montaje" onclick="kanbanMontajeAbrir('${f.id}')"><b class="kb-ico-ot">OT</b><span class="kb-ico-txt">Montaje</span></button>` : ''}
               ${(f.columna==='diseno' && !f.disenoAprobado) ? `<button type="button" class="kb-ico kb-ico-verde kb-tip-izq" ${f.disenoAprobado?'disabled':''} data-tip="${f.disenoAprobado?'Diseño aprobado':'Marcar diseño aprobado'}" aria-label="Diseño aprobado" onclick="marcarDisenoAprobado('${f.id}')">${f.disenoAprobado?ticon('check',{noMargin:true,size:15}):ticon('palette',{noMargin:true,size:15})}<span class="kb-ico-txt">Diseño</span></button>` : ''}
               <button type="button" class="kb-ico kb-ico-ambar kb-tip-izq" data-tip="${editando?'Cerrar edición':'Editar datos / fecha de entrega'}" aria-label="Editar datos / fecha de entrega" onclick="toggleEditarFicha('${f.id}')">${editando?ticon('x',{noMargin:true,size:15}):ticon('edit',{noMargin:true,size:15})}<span class="kb-ico-txt">${editando?'Cerrar':'Editar'}</span></button>
               <button type="button" class="kb-ico ${f.urgente?'kb-ico-rojo-oscuro':'kb-ico-rojo'} kb-tip-der" data-tip="${f.urgente?'Quitar urgente':'Marcar urgente'}" aria-label="Marcar urgente" onclick="toggleUrgente('${f.id}')">${f.urgente?ticon('x',{noMargin:true,size:15}):ticon('alert',{noMargin:true,size:15})}<span class="kb-ico-txt">${f.urgente?'Quitar':'Urgente'}</span></button>
