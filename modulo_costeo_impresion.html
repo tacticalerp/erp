@@ -49,6 +49,17 @@
   .params { display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:10px; margin-top:12px; }
   .params h5 { grid-column:1/-1; margin:8px 0 0; font-size:12.5px; color:var(--suave); text-transform:uppercase; letter-spacing:.04em; }
   .oculto { display:none; }
+  /* Vista previa del arte (Conde 2026-12-12) */
+  #previa { margin-top:12px; }
+  #previa .datos { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:8px; font-size:13px; }
+  .pill { display:inline-block; border-radius:14px; padding:3px 11px; font-weight:700; font-size:13px; background:#edf2f7; color:var(--dark); }
+  .pill.cmyk { background:#e3f4ea; color:var(--ok); }
+  .pill.rgb { background:#fde8e6; color:#b42318; }
+  .pill.mixto { background:#fff3cd; color:#7a5b00; }
+  #previa .hojas { display:flex; flex-wrap:wrap; gap:10px; align-items:flex-start; }
+  #previa figure { margin:0; border:1px solid var(--borde); border-radius:6px; padding:6px; background:#f7fafc; text-align:center; }
+  #previa figure canvas, #previa figure img { display:block; max-width:220px; max-height:220px; background:#fff; box-shadow:0 1px 3px rgba(0,0,0,.15); }
+  #previa figcaption { font-size:12px; color:var(--suave); margin-top:4px; }
   .tabla-scroll { overflow-x:auto; }
   @media (max-width:640px) { main { padding:10px; } }
 </style>
@@ -93,6 +104,7 @@
       Cada página del archivo es una cara (2 páginas = tiro y retiro). El archivo debe estar al tamaño real de la pieza.
       Los .ai deben guardarse con «Crear archivo compatible con PDF».
     </p>
+    <div id="previa" class="oculto"></div>
     <div id="error" class="alerta error oculto"></div>
   </section>
 
@@ -114,6 +126,7 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="tactical-supabase.js?v=20261128a"></script>
 <script src="precios_tactical.js?v=20261212a"></script>
 <script>
@@ -128,7 +141,8 @@ const cop = n => n == null ? '—' : '$' + Math.round(n).toLocaleString('es-CO')
 const cop1 = n => n == null ? '—' : '$' + Number(n).toLocaleString('es-CO', {minimumFractionDigits:1, maximumFractionDigits:1});
 const MAQ = {octavo:'Octavo de pliego', cuarto:'Cuarto de pliego', medio_pliego:'Medio pliego'};
 const SIN_SERVICIO = 'No se pudo conectar con el servicio de cálculo. Revise su internet y, si la sesión del ERP venció, recargue la página.';
-let CFG = null, conectado = false, ghostscriptOk = true;
+let CFG = null, conectado = false, ghostscriptOk = true, errorCarga = '', cargando = null;
+if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
 async function tokenSesion() {
   const { data } = await tacticalSupabase.auth.getSession();
@@ -234,7 +248,7 @@ $('guardarParams').onclick = async () => {
 /* ---------- Resultado ---------- */
 function pintarResultado(r) {
   const L = r.litografia, gDig = L.conviene === 'digital', gOff = L.conviene === 'offset';
-  const avisos = [...(r.avisos || []), ...(L.avisos || [])].map(a => `<div class="alerta aviso">${esc(a)}</div>`).join('');
+  const avisos = [...((r.color && r.color.avisos) || []), ...(r.avisos || []), ...(L.avisos || [])].map(a => `<div class="alerta aviso">${esc(a)}</div>`).join('');
   const caras = r.detalle_caras.map(c => `<tr><td>Cara ${c.numero} (${c.ancho_cm} × ${c.alto_cm} cm${c.modo ? ' · ' + c.modo : ''})</td>
       <td>${c.C.toFixed(1)}</td><td>${c.M.toFixed(1)}</td><td>${c.Y.toFixed(1)}</td><td>${c.K.toFixed(1)}</td>
       <td>${c.total_pct.toFixed(1)}</td><td>${cop(c.toner_total_cop)}</td><td>${cop(c.desgaste_cop)}</td></tr>`).join('');
@@ -247,6 +261,7 @@ function pintarResultado(r) {
   $('resultado').classList.remove('oculto');
   $('resultado').innerHTML = `
     <h3>Resultado · ${esc(r.archivo)}</h3>
+    ${htmlColor(r)}
     ${avisos}
     <div class="tarjetas">
       <div class="tarjeta ${gDig ? 'gana' : ''}">
@@ -286,6 +301,74 @@ function pintarResultado(r) {
     <p style="color:var(--suave);font-size:13px">${esc(L.nota)}</p>`;
 }
 
+/* ---------- Archivo: páginas, modo de color y vista previa (Conde 2026-12-12) ---------- */
+function claseModo(m) { return /mixto/i.test(m) ? 'mixto' : (/rgb/i.test(m) ? 'rgb' : (/cmyk/i.test(m) ? 'cmyk' : '')); }
+function htmlColor(r) {
+  const c = r.color || {};
+  const pags = c.paginas || r.caras;
+  const d = r.detalle_caras && r.detalle_caras[0];
+  return `<div class="datos" style="display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 8px">
+    ${pags ? `<span class="pill">${pags} página${pags > 1 ? 's' : ''}${pags > 1 ? ' (' + pags + ' caras)' : ''}</span>` : ''}
+    ${d ? `<span class="pill">${d.ancho_cm} × ${d.alto_cm} cm</span>` : ''}
+    ${c.modo ? `<span class="pill ${claseModo(c.modo)}">Color: ${esc(c.modo)}</span>` : ''}
+    ${(c.tintas_directas || []).length ? `<span class="pill mixto">Tintas directas: ${esc(c.tintas_directas.join(', '))}</span>` : ''}
+  </div>`;
+}
+const PREVIA_MAX = 6;
+let previaTurno = 0;
+async function mostrarPrevia(f) {
+  const caja = $('previa'), turno = ++previaTurno;
+  if (!f) { caja.classList.add('oculto'); caja.innerHTML = ''; return; }
+  caja.classList.remove('oculto');
+  caja.innerHTML = '<div class="datos"><span class="pill">Cargando vista previa…</span></div>';
+  const ext = (f.name.split('.').pop() || '').toLowerCase();
+  const mb = (f.size / 1048576).toFixed(1).replace('.', ',');
+  try {
+    if (['jpg','jpeg','png','webp','bmp'].includes(ext)) {
+      const url = URL.createObjectURL(f);
+      const img = new Image(); img.src = url; await img.decode().catch(() => {});
+      if (turno !== previaTurno) return;
+      caja.innerHTML = `<div class="datos"><span class="pill">1 página</span><span class="pill">${img.naturalWidth} × ${img.naturalHeight} px</span><span class="pill">${mb} MB</span>
+        <span style="color:var(--suave)">El modo de color (CMYK o RGB) sale al calcular. Escriba el ancho y alto en cm.</span></div>
+        <div class="hojas"><figure><img src="${url}" alt="Vista previa"><figcaption>${esc(f.name)}</figcaption></figure></div>`;
+      return;
+    }
+    if (!['pdf','ai'].includes(ext) || !window.pdfjsLib) {
+      caja.innerHTML = `<div class="datos"><span class="pill">${mb} MB</span><span style="color:var(--suave)">Este tipo de archivo (.${esc(ext)}) no tiene vista previa; las páginas y el modo de color salen al calcular.</span></div>`;
+      return;
+    }
+    const pdf = await pdfjsLib.getDocument({data: new Uint8Array(await f.arrayBuffer())}).promise;
+    if (turno !== previaTurno) { pdf.destroy(); return; }
+    const n = pdf.numPages;
+    const p1 = await pdf.getPage(1); const v1 = p1.getViewport({scale: 1});
+    const cm = x => (x * 2.54 / 72).toFixed(1).replace('.', ',');
+    caja.innerHTML = `<div class="datos"><span class="pill">${n} página${n > 1 ? 's' : ''}${n > 1 ? ' (' + n + ' caras)' : ''}</span>
+      <span class="pill">${cm(v1.width)} × ${cm(v1.height)} cm</span><span class="pill">${mb} MB</span>
+      <span style="color:var(--suave)">El modo de color (CMYK o RGB) sale al calcular.</span></div><div class="hojas"></div>`;
+    const hojas = caja.querySelector('.hojas');
+    for (let i = 1; i <= Math.min(n, PREVIA_MAX); i++) {
+      if (turno !== previaTurno) break;
+      const pg = i === 1 ? p1 : await pdf.getPage(i);
+      const v0 = pg.getViewport({scale: 1});
+      const esc2 = Math.min(220 / v0.width, 220 / v0.height) * (window.devicePixelRatio || 1);
+      const v = pg.getViewport({scale: esc2});
+      const cv = document.createElement('canvas'); cv.width = Math.round(v.width); cv.height = Math.round(v.height);
+      cv.style.width = Math.round(v.width / (window.devicePixelRatio || 1)) + 'px';
+      await pg.render({canvasContext: cv.getContext('2d'), viewport: v}).promise;
+      const fig = document.createElement('figure'); fig.append(cv);
+      fig.insertAdjacentHTML('beforeend', `<figcaption>Página ${i}${n === 2 ? (i === 1 ? ' · tiro' : ' · retiro') : ''} · ${cm(v0.width)} × ${cm(v0.height)} cm</figcaption>`);
+      hojas.append(fig);
+      pg.cleanup();
+    }
+    if (n > PREVIA_MAX) hojas.insertAdjacentHTML('beforeend', `<p style="color:var(--suave);font-size:13px;align-self:center">… y ${n - PREVIA_MAX} página(s) más</p>`);
+    pdf.destroy();
+  } catch (e) {
+    if (turno !== previaTurno) return;
+    caja.innerHTML = `<div class="datos"><span class="pill">${mb} MB</span><span style="color:var(--suave)">No se pudo mostrar la vista previa${ext === 'ai' ? ' (¿el .ai se guardó con «Crear archivo compatible con PDF»?)' : ''}. Igual puede calcular.</span></div>`;
+  }
+}
+$('archivo').addEventListener('change', () => mostrarPrevia($('archivo').files[0]));
+
 /* ---------- Historial ---------- */
 async function cargarHistorial() {
   const { data, error } = await tacticalSupabase.from('costeo_impresion_historial')
@@ -313,7 +396,8 @@ $('form').onsubmit = async e => {
                                  ancho_cm: $('ancho').value, alto_cm: $('alto').value});
   $('error').classList.add('oculto'); $('calcular').disabled = true; $('calcular').textContent = 'Midiendo cobertura…';
   try {
-    if (!CFG) throw new Error('Todavía no se cargaron los parámetros; espere un momento o recargue la página.');
+    if (!CFG) await iniciarDatos();  // si la carga inicial falló o no había corrido, se reintenta aquí
+    if (!CFG) throw new Error(errorCarga || 'No se pudieron cargar los parámetros; recargue la página.');
     // Cuerpo: 4 bytes con el largo de los parámetros + parámetros (JSON) + archivo. El servicio no guarda nada.
     const cfgBytes = new TextEncoder().encode(JSON.stringify(CFG));
     const cab = new Uint8Array(4); new DataView(cab.buffer).setUint32(0, cfgBytes.length);
@@ -331,15 +415,38 @@ $('form').onsubmit = async e => {
   finally { $('calcular').disabled = false; $('calcular').textContent = 'Calcular'; }
 };
 
-async function iniciarDatos() {
+function iniciarDatos() {
+  if (!cargando) cargando = cargarDatos().finally(() => { cargando = null; });
+  return cargando;
+}
+async function cargarDatos() {
+  errorCarga = '';
+  let aviso = '';
   try {
-    // Parámetros: los guardados en Supabase; si todavía no hay, los de fábrica del servicio (estimados).
-    const { data, error } = await tacticalSupabase.from('costeo_impresion_parametros').select('config').eq('id', 1).maybeSingle();
-    if (error) throw new Error('No se pudieron leer los parámetros: ' + error.message + ' (¿ya se corrió migracion_costeo_impresion.sql?)');
-    CFG = data && data.config ? data.config : await api('/config-defecto', {}, 15000);
+    // Parámetros: los guardados en Supabase; si todavía no hay (o no se pueden leer), los de fábrica del servicio (estimados).
+    let guardado = null;
+    try {
+      const { data, error } = await tacticalSupabase.from('costeo_impresion_parametros').select('config').eq('id', 1).maybeSingle();
+      if (error) throw error;
+      guardado = data && data.config;
+    } catch (e) {
+      aviso = 'No se pudieron leer los parámetros guardados (' + (e.message || e) + '); se usan los de fábrica.';
+    }
+    try {
+      CFG = guardado || await api('/config-defecto', {}, 30000);
+    } catch (e) {
+      throw new Error('No se pudieron cargar los parámetros del servicio de cálculo: ' + e.message);
+    }
     $('formato').innerHTML = Object.entries(CFG.formatos_cm).map(([k, v]) => `<option value="${esc(k)}">${esc(k)} (${v[0]} × ${v[1]} cm)</option>`).join('');
-    pintarParams(); await cargarHistorial();
-  } catch (e) { $('error').textContent = e.message; $('error').classList.remove('oculto'); }
+    pintarParams();
+    if (aviso) { $('error').textContent = aviso; $('error').classList.remove('oculto'); }
+    else $('error').classList.add('oculto');
+    await cargarHistorial().catch(e => { $('error').textContent = e.message; $('error').classList.remove('oculto'); });
+  } catch (e) {
+    errorCarga = e.message;
+    console.error('Costeo: carga de datos', e);
+    $('error').textContent = e.message; $('error').classList.remove('oculto');
+  }
 }
 
 // Solo roles autorizados (misma matriz que la tarjeta del Hub).
