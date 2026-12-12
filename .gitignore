@@ -81,3 +81,9 @@ supabase/migracion_historico_*.sql
 !cajas_laser/*.pdf
 tactical-fotos-*.zip
 *.json.gz
+
+# Auditoria 2026-12-12: documentos internos con costos y pruebas sin uso (siguen en la carpeta local)
+AVANCE_PROYECTO_registro_decisiones.md
+INDICE_MAESTRO_PROYECTO.md
+solicitud_claude_code_motor_cotizacion_cuadernos.md
+cajas_laser/
