@@ -117,6 +117,12 @@ Deno.serve(async (req: Request) => {
     return new Response(JSON.stringify({ ok: false, error: "no autorizado" }), { status: 401, headers: { "Content-Type": "application/json" } });
   }
 
+  // Conde 2026-12-12: modo "drive" -- el programa de Google Drive (Apps Script de gerencia) pide el respaldo
+  // día de por medio y lo guarda en Drive; aquí solo se entrega el archivo, sin correo. Sin "modo" = correo (cron de los viernes).
+  let cuerpo: { modo?: string; trigger?: string } = {};
+  try { cuerpo = await req.json(); } catch (_e) { /* sin cuerpo */ }
+  const paraDrive = cuerpo.modo === "drive";
+
   const { tablas: TABLAS_HOY, nuevas, aviso } = await tablasARespaldar();
   const data: Record<string, unknown[]> = {};
   const errores: string[] = [];
@@ -129,10 +135,20 @@ Deno.serve(async (req: Request) => {
     }
   }
 
-  const fecha = new Date().toISOString().slice(0, 10);
-  const respaldo = { version: 2, exportadoEn: new Date().toISOString(), origen: "supabase (cron semanal)", data };
+  const fecha = new Date(Date.now() - 5 * 3600 * 1000).toISOString().slice(0, 10);  // fecha de Colombia (UTC-5)
+  const respaldo = { version: 2, exportadoEn: new Date().toISOString(), origen: paraDrive ? "supabase (Google Drive, día de por medio)" : "supabase (cron semanal)", data };
   const json = JSON.stringify(respaldo);
   const comprimido = await comprimirGzip(json);
+  if (paraDrive) {
+    const totalFilasDrive = Object.values(data).reduce((s, arr) => s + arr.length, 0);
+    return new Response(comprimido, {
+      headers: {
+        "Content-Type": "application/gzip",
+        "X-Archivo": `tactical-erp-backup-${fecha}.json.gz`,
+        "X-Resumen": encodeURIComponent(JSON.stringify({ tablasOk: TABLAS_HOY.length - errores.length, tablasError: errores, tablasNuevas: nuevas, totalFilas: totalFilasDrive, aviso })),
+      },
+    });
+  }
   const base64 = bytesABase64(comprimido);
 
   const totalFilas = Object.values(data).reduce((s, arr) => s + arr.length, 0);
