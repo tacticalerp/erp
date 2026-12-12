@@ -979,9 +979,9 @@ const TACTICAL_AYUDA_KB_RETIRADO = [
   { id:'aprobar_opcion_ganadora', titulo:'Aprobar solo 1 opción de una comparativa (producción)',
     keywords:['aprobar','ganado','ganador','elegir','opcion','produccion','kanban','orden'],
     respuesta:'Cuando el cliente ya eligió, busca el negocio en el CRM (Embudo de Ventas) y presiona el botón <b>"Ganado"</b>. Si la cotización tenía varias opciones comparativas, se abre un panel para que elijas cuál ganó. Al confirmar, el sistema crea la ficha de Kanban y la Orden de Producción SOLO con los datos de esa opción elegida (no de las demás).' },
-  { id:'generar_ot_produccion', titulo:'Cómo generar la Orden de Producción',
+  { id:'generar_ot_produccion', titulo:'Cómo generar la OP General (Orden de Producción)',
     keywords:['orden','produccion','ot','generar'],
-    respuesta:'La Orden de Producción se genera al presionar <b>"💾 Guardar y Generar PDF Cliente"</b> (crea el número de OT) o al <b>"Cerrar pedido"</b>/marcar <b>"Ganado"</b> un negocio del CRM. Desde ahí puedes reimprimir la Orden de Producción desde el Kanban o desde el buscador de cotizaciones.' },
+    respuesta:'La OP General (Orden de Producción) se genera al presionar <b>"💾 Guardar y Generar PDF Cliente"</b> (crea el número de OT) o al <b>"Cerrar pedido"</b>/marcar <b>"Ganado"</b> un negocio del CRM. Desde ahí puedes reimprimir la OP General desde el Kanban o desde el buscador de cotizaciones. Al pasar la ficha a «En Producción» se crean solas las OP por parte (OP Carátula, OP Taco…), con el botón rojo «Revisar OP».' },
   { id:'condiciones_comerciales', titulo:'Cambiar las condiciones comerciales de una cotización',
     keywords:['condiciones','comerciales','pago','plazo','editar','terminos'],
     respuesta:'En la sección "7. Condiciones Comerciales" del cotizador hay un cuadro de texto editable con las condiciones por defecto ya escritas. Puedes borrar, agregar o cambiar cualquier línea (ej: forma de pago) ANTES de guardar la cotización — cada cotización guarda sus propias condiciones, no afecta a las demás.' },
@@ -1273,7 +1273,7 @@ function tacticalOPDocumentoHtml(cfg){
   ` : '';
   return `
     <div class="doc-header" style="padding-bottom:4px; margin-bottom:4px; font-size:${F};">
-      <div><img src="${cfg.logoB64}" style="height:36px; margin-bottom:2px; display:block;" alt="Tactical Marketing"><div class="doc-tipo" style="background:var(--secondary,#4a5568); font-size:${F}; padding:2px 9px;">${cfg.tipoDocTexto||'ORDEN DE PRODUCCIÓN'} ${cfg.ot||''} — USO INTERNO</div></div>
+      <div><img src="${cfg.logoB64}" style="height:36px; margin-bottom:2px; display:block;" alt="Tactical Marketing"><div class="doc-tipo" style="background:var(--secondary,#4a5568); font-size:${F}; padding:2px 9px;">${cfg.tipoDocTexto||'OP GENERAL'} ${cfg.ot||''} — USO INTERNO</div></div>
       <div class="doc-empresa-datos" style="font-size:${F};">${new Date().toLocaleDateString('es-CO',{year:'numeric',month:'long',day:'numeric'})}</div>
     </div>
     <table class="doc-table" style="font-size:${F}; margin-bottom:4px;">

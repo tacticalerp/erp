@@ -1804,7 +1804,7 @@
                         </div>
                         <div style="display:flex; gap:10px; margin-top:15px; flex-wrap:wrap;">
                             <button class="btn-submit" style="flex:1; min-width:220px;" onclick="cotGuardarYGenerarPDF()"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px; flex-shrink:0; margin-right:4px;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>Guardar y Generar PDF Cliente</button>
-                            <button class="btn-submit" style="flex:1; min-width:220px; background:var(--secondary);" onclick="cotGenerarOrdenProduccion()"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px; flex-shrink:0; margin-right:4px;"><path d="M2 20h20"></path><path d="M4 20V10l6 4v-4l6 4V6l4 3v11"></path></svg>Generar Orden de Producción</button>
+                            <button class="btn-submit" style="flex:1; min-width:220px; background:var(--secondary);" onclick="cotGenerarOrdenProduccion()"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px; flex-shrink:0; margin-right:4px;"><path d="M2 20h20"></path><path d="M4 20V10l6 4v-4l6 4V6l4 3v11"></path></svg>Generar OP General</button>
                             <button class="btn-submit" style="flex:1; min-width:220px; background:#2563eb;" onclick="cotIniciarOAgregarPedido()"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px; flex-shrink:0; margin-right:4px;"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line></svg>Agregar a un pedido (varios productos, un solo total)</button>
                             <button class="btn-submit tactical-wa-enviar-btn" style="flex:1; min-width:220px; background:#25D366;" onclick="cotCompartirWhatsAppClick()"><svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" style="vertical-align:-2px; flex-shrink:0; margin-right:4px;"><path d="M12.04 2c-5.52 0-10 4.48-10 10 0 1.77.46 3.45 1.26 4.9L2 22l5.25-1.26A9.96 9.96 0 0 0 12.04 22c5.52 0 10-4.48 10-10s-4.48-10-10-10zm0 18.2c-1.6 0-3.1-.44-4.39-1.2l-.31-.18-3.11.75.76-3.03-.2-.32A8.17 8.17 0 0 1 3.84 12c0-4.52 3.68-8.2 8.2-8.2s8.2 3.68 8.2 8.2-3.68 8.2-8.2 8.2zm4.5-6.14c-.25-.12-1.46-.72-1.68-.8-.23-.08-.39-.12-.56.12-.17.25-.64.8-.78.96-.14.17-.29.19-.53.06-.25-.12-1.05-.39-2-1.23-.74-.66-1.24-1.47-1.38-1.72-.14-.25-.02-.38.11-.51.11-.11.25-.29.37-.43.12-.14.16-.25.25-.41.08-.17.04-.31-.02-.43-.06-.12-.56-1.35-.77-1.85-.2-.48-.41-.42-.56-.43h-.48c-.17 0-.43.06-.66.31-.23.25-.86.84-.86 2.05s.88 2.38 1 2.55c.12.17 1.73 2.64 4.2 3.7.59.25 1.05.4 1.41.52.59.19 1.13.16 1.55.1.47-.07 1.46-.6 1.67-1.17.2-.58.2-1.08.14-1.18-.06-.1-.23-.16-.48-.28z"></path></svg>Enviar por WhatsApp</button>
                         </div>
@@ -2800,12 +2800,13 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
     <script src="tactical-supabase.js?v=20261128a"></script>
     <script src="tactical-bot.js?v=20260904a"></script>
-    <script src="precios_tactical.js?v=20261130b"></script>
+    <script src="precios_tactical.js?v=20261212a"></script>
 <script src="tactical-avanzado.js?v=20261211a"></script>
 <script src="tactical-ui.js?v=20261109d"></script>
 <script src="tactical-indicadores.js?v=20261130b"></script>
     <script src="troqueles_tactical.js?v=20261114a"></script>
     <script src="precios_promocionales.js?v=20260919a"></script>
+    <script src="kanban_op_partes.js?v=20261212a"></script>
     <script>
         // NAVEGACIÓN SPA DEL HUB
         // Conde 2026-08-20: antes estas 4 vistas se protegían con 2 contraseñas fijas escritas en
@@ -5115,7 +5116,7 @@
               if(typeof showView === 'function'){
                 showView('cotizador');
                 if(typeof cotRenderResultado === 'function') cotRenderResultado(opcionElegida.resultado, opcionElegida.params);
-                tacticalAviso(`Ficha creada en el Kanban (columna "Cotización Aprobada") con entrega comprometida para ${kanbanFormatearFecha(fecha)}.\n\nYa quedó cargada aquí en el cotizador — presiona "🏭 Generar Orden de Producción" para imprimirla.`);
+                tacticalAviso(`Ficha creada en el Kanban (columna "Cotización Aprobada") con entrega comprometida para ${kanbanFormatearFecha(fecha)}.\n\nYa quedó cargada aquí en el cotizador — presiona "🏭 Generar OP General" para imprimirla.`);
               }
             }
         }
@@ -5729,7 +5730,7 @@
 
           const html = `
             <div class="doc-header" style="padding-bottom:4px; margin-bottom:4px; font-size:${TACTICAL_OP_FONT_SIZE};">
-              <div><img src="${TACTICAL_LOGO_B64}" style="height:36px; margin-bottom:2px; display:block;" alt="Tactical Marketing"><div class="doc-tipo" style="background:var(--secondary); font-size:${TACTICAL_OP_FONT_SIZE}; padding:2px 9px;">ORDEN DE PRODUCCIÓN ${f.ot||''} — USO INTERNO</div></div>
+              <div><img src="${TACTICAL_LOGO_B64}" style="height:36px; margin-bottom:2px; display:block;" alt="Tactical Marketing"><div class="doc-tipo" style="background:var(--secondary); font-size:${TACTICAL_OP_FONT_SIZE}; padding:2px 9px;">OP GENERAL ${f.ot||''} — USO INTERNO</div></div>
               <div class="doc-empresa-datos" style="font-size:${TACTICAL_OP_FONT_SIZE};">${fecha}</div>
             </div>
             <table class="doc-table" style="font-size:${TACTICAL_OP_FONT_SIZE}; margin-bottom:4px;">
@@ -5742,7 +5743,7 @@
           // Sufijo "- OP" para que al guardar como PDF no colisione con el archivo de la cotización
           // de cliente (mismo cliente+OT) -- si no, el navegador sugiere el mismo nombre de archivo
           // y una de las dos descargas termina sobrescribiendo a la otra (Conde 2026-08-14).
-          tacticalMostrarPreviewOP(f, html, `${cli.empresa} - ${f.ot||'OP'} - OP`);
+          tacticalMostrarPreviewOP(f, html, `${cli.empresa} - ${f.ot||'OP'} - OP General`);
         }
 
         // Conde 2026-08-24: "hay cosas que se hacen de manera manual... prefiero editar la OT" --
@@ -5755,7 +5756,7 @@
           overlay.innerHTML = `
             <div style="background:#fff; border-radius:10px; max-width:820px; width:100%; max-height:92vh; display:flex; flex-direction:column; box-shadow:0 12px 40px rgba(0,0,0,0.35); font-family:'Segoe UI', Tahoma, sans-serif;">
               <div style="display:flex; justify-content:space-between; align-items:center; padding:14px 18px; border-bottom:1px solid #e2e8f0; flex-shrink:0;">
-                <div style="font-weight:800; font-size:1.05rem; color:#1a202c;">${ticon('factory')}Orden de Producción ${f.ot||''}</div>
+                <div style="font-weight:800; font-size:1.05rem; color:#1a202c;">${ticon('factory')}OP General ${f.ot||''}</div>
                 <button type="button" id="op-preview-cerrar" title="Cerrar (guarda las notas)" style="background:none; border:none; font-size:1.3rem; cursor:pointer; color:#5f6e84; line-height:1;">${ticon('x')}</button>
               </div>
               <div style="overflow-y:auto; padding:16px 18px; flex:1;">
@@ -7756,6 +7757,9 @@
         }
         function avisarSiPasaAEntregar(f, columnaAnterior, columnaNueva){
           if(columnaAnterior !== columnaNueva) kanbanRegistrarColumna(f, columnaNueva);
+          // Conde 2026-12-12: OP por parte (kanban_op_partes.js) -- se crean solas al llegar a "En Producción" y quedan "en revisión"
+          // si la ficha vuelve a Diseño. Aquí pasan las 3 formas de mover una ficha (flechas, soltar en columna, soltar sobre ficha).
+          if(typeof opiAlCambiarColumna === 'function') { try { opiAlCambiarColumna(f, columnaAnterior, columnaNueva); } catch(e){ console.warn(e); } }
           // Conde 2026-10-19: los rompecabezas personalizados (origen b2c) NO crean esta tarea -- Comercial siempre se entera
           // porque debe enviarle la foto del producto al cliente, así que la tarea "Facturar" sobraba.
           if(columnaAnterior==='terminados' && columnaNueva==='entregar' && f.origen !== 'b2c'){
@@ -8072,9 +8076,10 @@
           try{
             let r = null;
             // Si el SQL del producto (ficha_id) aún no se corrió, se reintenta sin esa columna.
-            for(const cols of ['id, ot, ficha_id, descripcion, url_pdf, url_jpg, created_at', 'id, ot, descripcion, url_pdf, url_jpg, created_at']){
+            // "partes" = imagen de cada parte del montaje, para las OP por parte (supabase/migracion_ordenes_impresion.sql)
+            for(const cols of ['id, ot, ficha_id, descripcion, url_pdf, url_jpg, partes, created_at', 'id, ot, ficha_id, descripcion, url_pdf, url_jpg, created_at', 'id, ot, descripcion, url_pdf, url_jpg, created_at']){
               r = await tacticalSupabase.from('montajes_cuaderno').select(cols).order('created_at', { ascending: false }).limit(300);
-              if(!r.error || !/ficha_id/.test(r.error.message || '')) break;
+              if(!r.error || !/ficha_id|partes/.test(r.error.message || '')) break;
             }
             kanbanMontajesCargadoEn = Date.now();
             if(r.error){ if(/does not exist|relation|schema cache/i.test(r.error.message || '')) kanbanMontajesDisponible = false; return; }
@@ -8263,6 +8268,7 @@
             ${f.responsable?`<div class="kanban-card-meta">${ticon('fileText')}Notas: ${f.responsable}</div>`:''}
             ${aprobacionHtml}
             ${kanbanMontajeTagHtml(f)}
+            ${typeof opiTagHtml === 'function' ? opiTagHtml(f) : ''}
             ${dueHtml}
             <div style="clear:both;"></div>`;
           // Conde 2026-08-23: "asi funcionaba trello... quiero que se simplifique la informacion
@@ -8305,6 +8311,7 @@
             ${productosCompactoHtml}
             ${(() => { const pp = kanbanParteDePedido(f); return pp ? `<div style="margin-bottom:3px;"><span style="font-size:0.68rem; font-weight:700; color:#1e3a5f; background:#dbeafe; border-radius:3px; padding:1px 6px;" title="Esta cotización se aprobó con ${pp.n} productos: cada uno tiene su propia ficha (misma OT ${f.ot})">Producto ${pp.i} de ${pp.n}</span></div>` : ''; })()}
             ${kanbanMontajeTagHtml(f)}
+            ${typeof opiTagHtml === 'function' ? opiTagHtml(f) : ''}
             <div class="kanban-card-meta" style="margin-bottom:3px;">${ticon('user')}${kanbanClienteYComercialHtml(f)}</div>
             ${dueCompactoHtml}
             <div style="clear:both;"></div>`;
@@ -8388,7 +8395,7 @@
             ${checklist.length ? `<div class="kanban-checklist" style="margin-top:8px;">${checklistHtml}<div style="font-size:0.7rem; color:#64748b; margin-top:2px;">${hechos}/${checklist.length} completado</div></div>` : ''}
             <div class="kb-ico-fila">
               ${f.origen==='b2c' ? plotterBotonHtml(f) : ''}
-              ${f.origen!=='b2c' ? `<button type="button" class="kb-ico kb-ico-azul kb-tip-izq" data-tip="Ver Orden de Producción" aria-label="Ver Orden de Producción" onclick="verOrdenProduccionFicha('${f.id}')">${ticon('factory',{noMargin:true,size:15})}<span class="kb-ico-txt">OP</span></button>` : ''}
+              ${f.origen!=='b2c' ? `<button type="button" class="kb-ico kb-ico-azul kb-tip-izq" data-tip="Ver OP General (todas las líneas)" aria-label="Ver OP General" onclick="verOrdenProduccionFicha('${f.id}')">${ticon('factory',{noMargin:true,size:15})}<span class="kb-ico-txt">OP General</span></button>` : ''}
               ${(f.origen!=='b2c' && f.ot) ? `<button type="button" class="kb-ico kb-ico-azul kb-tip-izq" data-tip="Ver montaje (insertos, anillado)" aria-label="Ver montaje" onclick="kanbanMontajeAbrir('${f.id}')"><b class="kb-ico-ot">OT</b><span class="kb-ico-txt">Montaje</span></button>` : ''}
               ${(f.columna==='diseno' && !f.disenoAprobado) ? `<button type="button" class="kb-ico kb-ico-verde kb-tip-izq" ${f.disenoAprobado?'disabled':''} data-tip="${f.disenoAprobado?'Diseño aprobado':'Marcar diseño aprobado'}" aria-label="Diseño aprobado" onclick="marcarDisenoAprobado('${f.id}')">${f.disenoAprobado?ticon('check',{noMargin:true,size:15}):ticon('palette',{noMargin:true,size:15})}<span class="kb-ico-txt">Diseño</span></button>` : ''}
               <button type="button" class="kb-ico kb-ico-ambar kb-tip-izq" data-tip="${editando?'Cerrar edición':'Editar datos / fecha de entrega'}" aria-label="Editar datos / fecha de entrega" onclick="toggleEditarFicha('${f.id}')">${editando?ticon('x',{noMargin:true,size:15}):ticon('edit',{noMargin:true,size:15})}<span class="kb-ico-txt">${editando?'Cerrar':'Editar'}</span></button>
@@ -8574,7 +8581,8 @@
 
         function renderKanban(){
           try { kanbanPintarAvisoSeparar(); } catch(e){}
-          try { kanbanMontajesAsegurar(false); } catch(e){}   // montajes de Cuadernos por OT (etiqueta «Montaje listo» y botón Montaje)
+          try { kanbanMontajesAsegurar(false); } catch(e){}
+          try { if(typeof opiAsegurar === 'function') opiAsegurar(false); } catch(e){}   // OP por parte (botón rojo «Revisar OP»)   // montajes de Cuadernos por OT (etiqueta «Montaje listo» y botón Montaje)
           // db_kanban ahora vive en memoria, cargado de Supabase al iniciar sesión y actualizado
           // en cada cambio local -- ya no se relee de localStorage aquí (2026-08-18).
           // Conde 2026-08-22: comentario viejo corregido -- modulo_montajes_rompecabezas.html (B2C)
@@ -12169,13 +12177,13 @@
 
           const nombreClienteOP = (document.getElementById('cot-cli-empresa')||{}).value?.trim() || 'Cliente';
           // Conde 2026-08-21: ventana flotante obligatoria -- sin fecha no se genera la OP.
-          const fechaEntregaInputOP = await tacticalPedirFechaFlotante('Fecha de entrega para esta Orden de Producción');
+          const fechaEntregaInputOP = await tacticalPedirFechaFlotante('Fecha de entrega para esta OP General');
           if(!fechaEntregaInputOP) return;
           const fechaEntregaTxtOP = new Date(fechaEntregaInputOP+'T00:00:00').toLocaleDateString('es-CO', {day:'numeric', month:'long', year:'numeric'});
 
           const html = `
             <div class="doc-header" style="padding-bottom:4px; margin-bottom:4px; font-size:${TACTICAL_OP_FONT_SIZE};">
-              <div><img src="${TACTICAL_LOGO_B64}" style="height:36px; margin-bottom:2px; display:block;" alt="Tactical Marketing"><div class="doc-tipo" style="background:var(--secondary); font-size:${TACTICAL_OP_FONT_SIZE}; padding:2px 9px;">ORDEN DE PRODUCCIÓN ${ot} — USO INTERNO</div></div>
+              <div><img src="${TACTICAL_LOGO_B64}" style="height:36px; margin-bottom:2px; display:block;" alt="Tactical Marketing"><div class="doc-tipo" style="background:var(--secondary); font-size:${TACTICAL_OP_FONT_SIZE}; padding:2px 9px;">OP GENERAL ${ot} — USO INTERNO</div></div>
               <div class="doc-empresa-datos" style="font-size:${TACTICAL_OP_FONT_SIZE};">${new Date().toLocaleDateString('es-CO',{year:'numeric',month:'long',day:'numeric'})}</div>
             </div>
             <table class="doc-table" style="font-size:${TACTICAL_OP_FONT_SIZE}; margin-bottom:4px;">
@@ -12195,7 +12203,7 @@
           document.getElementById('print-area').innerHTML = html;
           document.getElementById('print-area').style.display = 'block';
           // Sufijo "- OP" para no colisionar con el nombre de archivo del PDF de cliente (mismo cliente+OT).
-          tacticalImprimirConTitulo(`${nombreClienteOP} - ${ot} - OP`);
+          tacticalImprimirConTitulo(`${nombreClienteOP} - ${ot} - OP General`);
         }
 
         /* ---- MÓDULO 5: REPORTES ---- */
