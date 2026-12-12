@@ -670,21 +670,33 @@ async function tacticalGuardarCamposFicha(id, campos){
     return true;
   } finally { tacticalKanbanGuardando--; tacticalKanbanUltimoGuardado = Date.now(); }
 }
+// Conde 2026-12-12 (auditoría): reemplazar las filas hijas (ítems de una factura, líneas de una ficha...) SIN riesgo
+// de perderlas. Antes se borraban primero y luego se insertaban: si la inserción fallaba (internet, permisos), el
+// documento quedaba sin ítems. Ahora se insertan las nuevas primero y solo si eso funcionó se borran las viejas
+// (por su id). Si fallara el borrado, quedan repetidas (visible y corregible), nunca perdidas.
+async function tacticalReemplazarHijos(tabla, fk, id, filas){
+  const { data: viejas, error: e0 } = await tacticalSupabase.from(tabla).select('id').eq(fk, id);
+  if(e0) return { error: e0 };
+  if(filas && filas.length){
+    const { error } = await tacticalSupabase.from(tabla).insert(filas);
+    if(error) return { error };
+  }
+  const ids = (viejas || []).map(v => v.id);
+  if(ids.length){
+    const { error } = await tacticalSupabase.from(tabla).delete().in('id', ids);
+    if(error) return { error, duplicadas: true };
+  }
+  return { error: null };
+}
 async function tacticalSyncFichaKanbanInterno(f){
   const { error: errF } = await tacticalSupabase.from('kanban_fichas').upsert(tacticalFichaKanbanADb(f));
   if(errF){ console.error('Error guardando ficha kanban:', errF); return false; }
-  await tacticalSupabase.from('kanban_lineas').delete().eq('ficha_id', f.id);
-  await tacticalSupabase.from('kanban_checklist').delete().eq('ficha_id', f.id);
   let ok = true;
-  if(f.lineas && f.lineas.length){
-    const { error } = await tacticalSupabase.from('kanban_lineas').insert(f.lineas.map(l=>tacticalLineaKanbanADb(f.id, l)));
-    if(error){ console.error('Error guardando líneas de ficha kanban:', error); ok = false; }
-  }
-  if(f.checklist && f.checklist.length){
-    const filas = f.checklist.map((c,i)=>({ ficha_id: f.id, texto: c.texto, hecho: !!c.hecho, riel: c.riel||null, orden: i }));
-    const { error } = await tacticalSupabase.from('kanban_checklist').insert(filas);
-    if(error){ console.error('Error guardando checklist de ficha kanban:', error); ok = false; }
-  }
+  { const { error } = await tacticalReemplazarHijos('kanban_lineas', 'ficha_id', f.id, (f.lineas || []).map(l=>tacticalLineaKanbanADb(f.id, l)));
+    if(error){ console.error('Error guardando líneas de ficha kanban:', error); ok = false; } }
+  { const filas = (f.checklist || []).map((c,i)=>({ ficha_id: f.id, texto: c.texto, hecho: !!c.hecho, riel: c.riel||null, orden: i }));
+    const { error } = await tacticalReemplazarHijos('kanban_checklist', 'ficha_id', f.id, filas);
+    if(error){ console.error('Error guardando checklist de ficha kanban:', error); ok = false; } }
   return ok;
 }
 async function tacticalEliminarFichaKanbanRemoto(id){
@@ -774,11 +786,8 @@ async function tacticalSyncB2CPedido(p){
     ({ error: errP } = await tacticalSupabase.from('b2c_pedidos').upsert(tacticalB2CPedidoADb(p)));
   }
   if(errP){ console.error('Error guardando pedido B2C:', errP); return false; }
-  await tacticalSupabase.from('b2c_pedido_items').delete().eq('pedido_id', p.id);
-  if(p.items && p.items.length){
-    const { error } = await tacticalSupabase.from('b2c_pedido_items').insert(p.items.map(it=>tacticalB2CItemADb(p.id, it)));
-    if(error){ console.error('Error guardando items de pedido B2C:', error); tacticalAvisoErrorGuardado('Error guardando items de pedido B2C'); return false; }
-  }
+  const { error } = await tacticalReemplazarHijos('b2c_pedido_items', 'pedido_id', p.id, (p.items || []).map(it=>tacticalB2CItemADb(p.id, it)));
+  if(error){ console.error('Error guardando items de pedido B2C:', error); tacticalAvisoErrorGuardado('Error guardando items de pedido B2C'); return false; }
   return true;
 }
 // Conde 2026-08-28: "borrar los aprobados que fueron pruebas" -- borra el pedido y sus ítems.
@@ -1037,11 +1046,8 @@ async function tacticalDocVentaCargar(){
 async function tacticalSyncDocVenta(d){
   const { error: errD } = await tacticalSupabase.from('documentos_venta').upsert(tacticalDocVentaADb(d));
   if(errD){ console.error('Error guardando documento de venta:', errD); return; }
-  await tacticalSupabase.from('documentos_venta_items').delete().eq('documento_id', d.id);
-  if(d.items && d.items.length){
-    const { error } = await tacticalSupabase.from('documentos_venta_items').insert(d.items.map(it=>tacticalItemADb('documento_id', d.id, it)));
-    if(error){ console.error('Error guardando ítems de documento de venta:', error); tacticalAvisoErrorGuardado('Error guardando ítems de documento de venta'); }
-  }
+  const { error } = await tacticalReemplazarHijos('documentos_venta_items', 'documento_id', d.id, (d.items || []).map(it=>tacticalItemADb('documento_id', d.id, it)));
+  if(error){ console.error('Error guardando ítems de documento de venta:', error); tacticalAvisoErrorGuardado('Error guardando ítems de documento de venta'); }
 }
 
 // ============ PREFACTURAS ============
@@ -1159,11 +1165,8 @@ async function tacticalCxpCargar(){
 async function tacticalSyncCxp(c){
   const { error: errC } = await tacticalSupabase.from('cuentas_por_pagar').upsert(tacticalCxpADb(c));
   if(errC){ console.error('Error guardando cuenta por pagar:', errC); return; }
-  await tacticalSupabase.from('cuentas_por_pagar_items').delete().eq('cxp_id', c.id);
-  if(c.items && c.items.length){
-    const { error } = await tacticalSupabase.from('cuentas_por_pagar_items').insert(c.items.map(it=>tacticalItemADb('cxp_id', c.id, it)));
-    if(error){ console.error('Error guardando ítems de cuenta por pagar:', error); tacticalAvisoErrorGuardado('Error guardando ítems de cuenta por pagar'); }
-  }
+  const { error } = await tacticalReemplazarHijos('cuentas_por_pagar_items', 'cxp_id', c.id, (c.items || []).map(it=>tacticalItemADb('cxp_id', c.id, it)));
+  if(error){ console.error('Error guardando ítems de cuenta por pagar:', error); tacticalAvisoErrorGuardado('Error guardando ítems de cuenta por pagar'); }
 }
 
 function tacticalEgresoADb(e){
@@ -1263,11 +1266,8 @@ async function tacticalReprocesosCargar(){
 async function tacticalSyncReproceso(inc){
   const { error: errR } = await tacticalSupabase.from('reprocesos').upsert(tacticalReprocesoADb(inc));
   if(errR){ console.error('Error guardando reproceso:', errR); return; }
-  await tacticalSupabase.from('reprocesos_items').delete().eq('reproceso_id', inc.id);
-  if(inc.items && inc.items.length){
-    const { error } = await tacticalSupabase.from('reprocesos_items').insert(inc.items.map(it=>tacticalReprocesoItemADb(inc.id, it)));
-    if(error){ console.error('Error guardando ítems de reproceso:', error); tacticalAvisoErrorGuardado('Error guardando ítems de reproceso'); }
-  }
+  const { error } = await tacticalReemplazarHijos('reprocesos_items', 'reproceso_id', inc.id, (inc.items || []).map(it=>tacticalReprocesoItemADb(inc.id, it)));
+  if(error){ console.error('Error guardando ítems de reproceso:', error); tacticalAvisoErrorGuardado('Error guardando ítems de reproceso'); }
 }
 async function tacticalEliminarReprocesoRemoto(id){
   const { error } = await tacticalSupabase.from('reprocesos').delete().eq('id', id);

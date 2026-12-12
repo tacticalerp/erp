@@ -2796,7 +2796,7 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <!-- Conde 2026-09-16: "convertir esos informes en graficos" (Tendencia Histórica en Reportes) -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
-    <script src="tactical-supabase.js?v=20261128a"></script>
+    <script src="tactical-supabase.js?v=20261212b"></script>
     <script src="tactical-bot.js?v=20260904a"></script>
     <script src="precios_tactical.js?v=20261212a"></script>
 <script src="tactical-avanzado.js?v=20261211a"></script>
@@ -3124,7 +3124,7 @@
             respModal('<h3 style="margin:0 0 6px;">Respaldar fotos</h3><p id="rf-prog">Preparando…</p><p style="font-size:0.8rem; color:#64748b;">No cierres esta pestaña hasta que termine.</p>');
             const prog = t => { const el = document.getElementById('rf-prog'); if(el) el.innerHTML = t; };
             let JSZip; try { JSZip = await respCargarJsZip(); } catch(e){ prog('<span style="color:#b91c1c;">' + respEsc(e.message) + '</span>'); return; }
-            const fecha = new Date().toISOString().slice(0, 10);
+            const fecha = contHoy();
             let zip = new JSZip(), bytesParte = 0, parte = 1, hechas = 0, fallidas = [], total = 0, enParte = [];
             const okRutas = [];
             const cerrarParte = async (ultima) => {
@@ -3310,7 +3310,7 @@
             const blob = new Blob([JSON.stringify(respaldo, null, 2)], {type: 'application/json'});
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
-            const fecha = new Date().toISOString().slice(0,10);
+            const fecha = contHoy();
             a.href = url; a.download = `tactical-erp-backup-${fecha}.json`;
             document.body.appendChild(a); a.click(); document.body.removeChild(a);
             URL.revokeObjectURL(url);
@@ -6831,6 +6831,7 @@
         async function bjFondo(){
           const perfil = window.tacticalUsuarioPerfil;
           if(!perfil || !['administrador', 'comercial'].includes(perfil.rol)) return;
+          if(document.hidden) return;   // auditoría 2026-12-12: con la pestaña oculta no se consulta al bot cada 20 s
           const vista = document.getElementById('view-bandeja');
           if(vista && vista.classList.contains('active-view')) return;
           if(!botwaUrlBase() || !botwaKey()) return;
@@ -7395,8 +7396,8 @@
           const linea = document.getElementById('aud-linea').value;
           const clitipo = document.getElementById('aud-clitipo').value;
           const por = audCompras();
-          const hoy = new Date().toISOString().slice(0,10);
-          const corte = new Date(Date.now() - dias*86400000).toISOString().slice(0,10);
+          const hoy = contHoy();
+          const corte = contSumarDias(hoy, -dias);
           const out = [];
           const compradores = db_clientes.filter(c => (c.ltv>0 || por[c.id]) && (!clitipo || c.tipo===clitipo));
           const nCompras = (c) => por[c.id] ? Math.max(por[c.id].dias.size, 1) : 1;
@@ -7476,7 +7477,7 @@
           audLista.forEach(r=>filas.push([esc(r.tel), esc(r.email), esc(r.fn), esc(r.ln), '', esc('co'), esc(r.value||'')].join(',')));
           const blob = new Blob(['\ufeff' + filas.join('\r\n')], {type:'text/csv;charset=utf-8'});
           const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
-          a.download = 'audiencia_meta_' + document.getElementById('aud-tipo').value + '_' + new Date().toISOString().slice(0,10) + '.csv';
+          a.download = 'audiencia_meta_' + document.getElementById('aud-tipo').value + '_' + contHoy() + '.csv';
           document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href), 2000);
           tacticalAviso(`Descargado: ${audLista.length} persona(s). Súbelo en Meta → Audiencias → Audiencia personalizada → Lista de clientes.`);
         }
@@ -14030,7 +14031,7 @@
             repPeriodoTipo = 'personalizado';
             const d = document.getElementById('rep-g-desde'), h = document.getElementById('rep-g-hasta');
             if(!d.value) d.value = Y + '-01-01';
-            if(!h.value) h.value = Y === cur ? hoy.toISOString().slice(0, 10) : Y + '-12-31';
+            if(!h.value) h.value = Y === cur ? contFechaLocal(hoy) : Y + '-12-31';
             document.getElementById('rep-fecha-inicio').value = d.value; document.getElementById('rep-fecha-fin').value = h.value;
           }
           document.getElementById('rep-periodo-vendedor').value = document.getElementById('rep-g-vend').value;
@@ -14125,12 +14126,12 @@
           s = s.replace(/[\d.,]+/g, '#').replace(/\s+/g, ' ').trim().replace(/§(\d+)§/g, (_, i) => prot[+i]).slice(0, 140);
           return badge + '|' + String(accion || '') + '|' + s;
         }
-        function radarQuitar(claveCodificada){ const q = radarQuitados(); q[decodeURIComponent(claveCodificada)] = new Date().toISOString().slice(0, 10); radarGuardarQuitados(q); renderRadar(); }
+        function radarQuitar(claveCodificada){ const q = radarQuitados(); q[decodeURIComponent(claveCodificada)] = contHoy(); radarGuardarQuitados(q); renderRadar(); }
         function radarQuitarTodos(zona){
           const cont = document.getElementById(zona === 'urgente' ? 'radar-urgente' : 'radar-informativo'); if(!cont) return;
           const cards = [...cont.querySelectorAll(':scope > [data-clave]')]; if(!cards.length) return;
           if(!confirm(`¿Quitar los ${cards.length} avisos de esta lista? Si cambia algo importante podrás restaurarlos abajo.`)) return;
-          const q = radarQuitados(); cards.forEach(c => { q[decodeURIComponent(c.dataset.clave)] = new Date().toISOString().slice(0, 10); });
+          const q = radarQuitados(); cards.forEach(c => { q[decodeURIComponent(c.dataset.clave)] = contHoy(); });
           radarGuardarQuitados(q); renderRadar();
         }
         function radarRestaurar(){
@@ -14459,8 +14460,12 @@
             if(!match) return;
             tacticalAvanzarContadorSiMayor(tipo, parseInt(match[1], 10));
         }
-        function contHoy(){ return new Date().toISOString().slice(0,10); }
-        function contSumarDias(fechaISO, dias){ const d = new Date(fechaISO); d.setDate(d.getDate()+dias); return d.toISOString().slice(0,10); }
+        // Conde 2026-12-12 (auditoría): fecha de HOY en hora de Colombia. Antes salía en hora UTC: entre las 7 pm y la
+        // medianoche las facturas, recibos, egresos y notas crédito tomaban por defecto la fecha del día siguiente
+        // (el 31 de diciembre en la noche, ¡del año siguiente!).
+        function contFechaLocal(d){ return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); }
+        function contHoy(){ return contFechaLocal(new Date()); }
+        function contSumarDias(fechaISO, dias){ const d = new Date(String(fechaISO).slice(0,10) + 'T12:00:00'); d.setDate(d.getDate()+dias); return contFechaLocal(d); }
         // Conde 2026-09-10: los comprobantes (Egreso / Ingreso / Documento de Venta) ahora llevan un
         // campo de FECHA editable -- antes se guardaban siempre con la fecha de hoy. Esto permite
         // registrar comprobantes del mes anterior durante TODO el mes en curso (anticipos a
