@@ -119,9 +119,32 @@ Deno.serve(async (req: Request) => {
 
   // Conde 2026-12-12: modo "drive" -- el programa de Google Drive (Apps Script de gerencia) pide el respaldo
   // día de por medio y lo guarda en Drive; aquí solo se entrega el archivo, sin correo. Sin "modo" = correo (cron de los viernes).
-  let cuerpo: { modo?: string; trigger?: string } = {};
+  let cuerpo: { modo?: string; trigger?: string; solo?: { bucket: string; ruta: string }[] } = {};
   try { cuerpo = await req.json(); } catch (_e) { /* sin cuerpo */ }
   const paraDrive = cuerpo.modo === "drive";
+
+  // Conde 2026-12-12: modo "archivos" -- lista de fotos/archivos de Storage (sin montajes) para que el programa de
+  // Drive copie solo los nuevos. Con "solo" (lista de {bucket, ruta}) devuelve enlaces firmados de 1 hora para bajarlos
+  // (sirve también para el bucket privado del bot).
+  if (cuerpo.modo === "archivos") {
+    const json = (d: unknown, status = 200) => new Response(JSON.stringify(d), { status, headers: { "Content-Type": "application/json" } });
+    if (Array.isArray(cuerpo.solo)) {
+      const porBucket: Record<string, string[]> = {};
+      for (const x of cuerpo.solo.slice(0, 500)) {
+        if (x && typeof x.bucket === "string" && typeof x.ruta === "string") (porBucket[x.bucket] ||= []).push(x.ruta);
+      }
+      const urls: { bucket: string; ruta: string; url: string | null }[] = [];
+      for (const [bucket, rutas] of Object.entries(porBucket)) {
+        const { data, error } = await supabase.storage.from(bucket).createSignedUrls(rutas, 3600);
+        if (error) return json({ ok: false, error: `No se pudieron firmar los enlaces de ${bucket}: ${error.message}` }, 500);
+        (data ?? []).forEach((d, i) => urls.push({ bucket, ruta: rutas[i], url: d.signedUrl ? (d.signedUrl.startsWith("http") ? d.signedUrl : Deno.env.get("SUPABASE_URL") + "/storage/v1" + d.signedUrl) : null }));
+      }
+      return json({ ok: true, urls });
+    }
+    const { data, error } = await supabase.rpc("tactical_archivos_respaldo");
+    if (error) return json({ ok: false, error: "Falta correr supabase/migracion_respaldo_archivos.sql (" + error.message + ")" }, 500);
+    return json({ ok: true, archivos: data ?? [] });
+  }
 
   const { tablas: TABLAS_HOY, nuevas, aviso } = await tablasARespaldar();
   const data: Record<string, unknown[]> = {};
