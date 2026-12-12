@@ -161,7 +161,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-<script src="tactical-supabase.js?v=20261212b"></script>
+<script src="tactical-supabase.js?v=20261212c"></script>
 <script src="tactical-bot.js?v=20260904a"></script>
 <script src="tactical-estacion.js?v=20261203a"></script>
 <script src="jpeg_cmyk.js?v=20261019b"></script>
@@ -442,7 +442,9 @@ function renderSobrantes(){
 }
 async function descartarSobrante(id){
   if(!confirm('¿Marcar este sobrante como descartado (ya no existe)?')) return;
-  await tacticalSupabase.from('plotter_sobrantes').update({ estado:'descartado' }).eq('id', id); await cargarSobrantes(); planificar();
+  const { error } = await tacticalSupabase.from('plotter_sobrantes').update({ estado:'descartado' }).eq('id', id);
+  if(error){ alert('No se pudo descartar el sobrante: ' + (error.message || error)); return; }
+  await cargarSobrantes(); planificar();
 }
 async function agregarSobranteManual(){
   const t = prompt('Medida del sobrante en cm (ancho x alto), por ejemplo 50x33:'); if(!t) return;
@@ -801,10 +803,14 @@ async function generarJPG(){
         const { error } = await tacticalSupabase.from('plotter_montajes').insert({ nombre, fecha:iso, consecutivo, largo_cm:Math.round(PLAN.largo), detalle, creado_por:(window.tacticalUsuarioPerfil&&(window.tacticalUsuarioPerfil.nombre||window.tacticalUsuarioPerfil.email))||null });
         if(error) throw error;
         const colaIds = ITEMS.map(i=>i.colaId).filter(Boolean);
-        if(colaIds.length) await tacticalSupabase.from('plotter_cola').update({ estado:'en_montaje', montaje:nombre }).in('id', colaIds);
-        if(PLAN.usadosSob.length) await tacticalSupabase.from('plotter_sobrantes').update({ estado:'usado', usado_en:nombre }).in('id', PLAN.usadosSob);
-        if(PLAN.nuevos.length) await tacticalSupabase.from('plotter_sobrantes').insert(PLAN.nuevos.map(s=>({ ancho:Math.round(s.ancho*10)/10, alto:Math.round(s.alto*10)/10, origen:nombre })));
-        extra = ` Registrado, y se guardaron ${PLAN.nuevos.length} sobrante(s) POLI.${colaIds.length?' Las fichas del Kanban quedaron en montaje.':''}`; await cargarSobrantes(); await cargarCola(); planificar();
+        // Auditoría 2026-12-12: antes no se revisaba si estos 3 guardados fallaban y el aviso decía que sí quedaron.
+        const fallos = [];
+        if(colaIds.length){ const { error: e1 } = await tacticalSupabase.from('plotter_cola').update({ estado:'en_montaje', montaje:nombre }).in('id', colaIds); if(e1){ console.error(e1); fallos.push('marcar las fichas en montaje'); } }
+        if(PLAN.usadosSob.length){ const { error: e2 } = await tacticalSupabase.from('plotter_sobrantes').update({ estado:'usado', usado_en:nombre }).in('id', PLAN.usadosSob); if(e2){ console.error(e2); fallos.push('marcar los sobrantes usados'); } }
+        if(PLAN.nuevos.length){ const { error: e3 } = await tacticalSupabase.from('plotter_sobrantes').insert(PLAN.nuevos.map(s=>({ ancho:Math.round(s.ancho*10)/10, alto:Math.round(s.alto*10)/10, origen:nombre }))); if(e3){ console.error(e3); fallos.push('guardar los sobrantes nuevos'); } }
+        extra = fallos.length
+          ? ` Montaje registrado, pero no se pudo ${fallos.join(', ni ')} (revisa la conexión y vuelve a intentarlo).`
+          : ` Registrado, y se guardaron ${PLAN.nuevos.length} sobrante(s) POLI.${colaIds.length?' Las fichas del Kanban quedaron en montaje.':''}`; await cargarSobrantes(); await cargarCola(); planificar();
       } catch(e){ console.error(e); extra = ' ⚠ No se pudo registrar el montaje (¿falta correr supabase/migracion_plotter_montajes.sql?).'; }
     }
     msg.style.color = '#1a7d3f'; msg.textContent = `Listo: "${nombre}" (1 archivo, ${Math.round(CFG.ppp)} ppp, ${fmt(PLAN.largo)} cm de largo, ${(fblob.size/1048576).toFixed(0)} MB).` + (guardadoEn ? ` Guardado en ${guardadoEn}.` : '') + (usarEstacion && descargado ? ' ⚠ Algunos no se pudieron guardar en la estación y se descargaron.' : '') + extra;

@@ -344,7 +344,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
-<script src="tactical-supabase.js?v=20261212b"></script>
+<script src="tactical-supabase.js?v=20261212c"></script>
 <script src="tactical-bot.js?v=20260904a"></script>
 <script src="tactical-estacion.js?v=20261203a"></script>
 <script src="jpeg_cmyk.js?v=20261019a"></script>
@@ -1768,6 +1768,7 @@ async function estacionGuardarMontaje(){
   const pdf = await pdfBlobCliente(), jpg = await canvasABlob('image/jpeg', 0.93);
   const r1 = await E.guardar(d.relativa+'/montaje/'+nombre+'.pdf', pdf), r2 = await E.guardar(d.relativa+'/montaje/'+nombre+'.jpg', jpg);
   msg.innerHTML = (r1.ok && r2.ok) ? 'Guardado en <b>'+esc(d.ruta)+'\\montaje</b> (PDF y JPG).' : 'No se pudo guardar: '+esc((r1.error||r2.error||''));
+  if(r1.ok && r2.ok) await preguntarTambienNube();
 }
 async function estacionListar(){
   const E = tacticalEstacion, c = document.getElementById('estacionLista'); if(!c) return;
@@ -2052,6 +2053,7 @@ async function descargar(tipo){
     msg.style.color = blob.respaldo ? '#b45309' : '#1a7d3f'; msg.textContent = blob.resumen || '';
   }
   else bajar(await canvasABlob('image/jpeg', 0.93), nombreArchivo()+'.jpg');
+  await preguntarTambienNube();
 }
 
 /* ======================= PROYECTO: guardar en el PC y volver a abrir ======================= */
@@ -2073,6 +2075,7 @@ async function guardarProyecto(){
     }
     if(!dest){ bajar(blob, nombre); dest = 'la carpeta de Descargas: '+nombre; }
     msg.style.color = '#1a7d3f'; msg.textContent = 'Proyecto guardado en '+dest+' ('+(blob.size/1048576).toFixed(1)+' MB). Para continuar, usa "Abrir proyecto".';
+    await preguntarTambienNube();
   } catch(e){ console.error(e); msg.style.color = '#b91c1c'; msg.textContent = 'No se pudo guardar el proyecto: '+(e.message||e); }
 }
 async function abrirProyecto(file){
@@ -2153,6 +2156,29 @@ function elegirProductoMontaje(fichas){
     };
   });
 }
+/* Conde 2026-12-12: "en montajes y sherpas al guardar el archivo en el pc pregunta si se guarda también en la nube".
+   Después de Descargar PDF / JPG, Guardar proyecto (PC) y Guardar montaje en la carpeta (estación) se ofrece guardarlo en la
+   nube. Se pregunta UNA vez por versión del montaje: si se descarga el PDF y luego el JPG sin cambiar nada, no se repite;
+   tampoco si esa misma versión ya se guardó en la nube. */
+let firmaNubeYaPreguntada = null;
+function firmaMontajeActual(){
+  try{ return JSON.stringify(S, (k, v) => (k === 'img' || k === 'fuente' || k === 'dataUrl' || k === 'ultimaUrlPdf') ? undefined : v); }
+  catch(e){ return String(Date.now()); }
+}
+async function preguntarTambienNube(){
+  const firma = firmaMontajeActual();
+  if(firma === firmaNubeYaPreguntada) return;
+  firmaNubeYaPreguntada = firma;
+  const si = await tacticalConfirmarFlotante({
+    icono: 'save', color: '#16a34a', titulo: '¿Guardar también en la nube?',
+    mensaje: 'Ya quedó en el PC. En la nube producción lo ve en el Kanban (reemplaza la versión anterior de la OT) y queda el enlace para enviarlo por WhatsApp.',
+    textoBoton: 'Sí, también en la nube', textoBotonNo: 'No, solo en el PC',
+  });
+  if(!si) return;
+  const msg = document.getElementById('msgGuardar'), antes = msg.textContent;
+  await guardarNube();
+  if(antes && msg.textContent.indexOf(antes) < 0) msg.textContent = antes + ' — ' + msg.textContent;
+}
 async function guardarNube(){
   const msg = document.getElementById('msgGuardar');
   if(!S.ot && !confirm('No hay OT escrita. ¿Guardar de todas formas como "sin OT"?')) return;
@@ -2227,6 +2253,7 @@ async function guardarNube(){
     }
     if(error){ await bucket.remove([base+'.pdf', base+'.jpg', ...partes.map(p => p.ruta)]); throw error; }
     S.ultimaUrlPdf = fila.url_pdf;
+    firmaNubeYaPreguntada = firmaMontajeActual();   // esta versión ya está en la nube: no volver a preguntar al descargarla
     // ya quedó el nuevo: se borran las versiones anteriores (si algo falla aquí, el nuevo igual quedó guardado)
     let borradas = 0;
     if(anteriores.length){

@@ -795,8 +795,14 @@ async function tacticalSyncB2CPedido(p){
 // Devuelve true/false (antes solo quedaba en consola -- "no lo está borrando" y no había forma
 // de saber si de verdad falló o si solo no se refrescó la vista).
 async function tacticalEliminarB2CPedido(id){
-  await tacticalSupabase.from('b2c_pedido_items').delete().eq('pedido_id', id);
-  const { error } = await tacticalSupabase.from('b2c_pedidos').delete().eq('id', id);
+  // Auditoría 2026-12-12: primero se intenta borrar el pedido (si la tabla tiene ON DELETE CASCADE, se llevan los
+  // ítems solos). Antes se borraban los ítems primero: si después fallaba el pedido, quedaba un pedido vacío.
+  let { error } = await tacticalSupabase.from('b2c_pedidos').delete().eq('id', id);
+  if(error && /foreign key|violates/i.test((error.message || '') + (error.details || ''))){
+    const { error: eItems } = await tacticalSupabase.from('b2c_pedido_items').delete().eq('pedido_id', id);
+    if(eItems){ console.error('Error eliminando items de pedido B2C:', eItems); return false; }
+    ({ error } = await tacticalSupabase.from('b2c_pedidos').delete().eq('id', id));
+  }
   if(error){ console.error('Error eliminando pedido B2C:', error); return false; }
   return true;
 }

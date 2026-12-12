@@ -322,7 +322,8 @@ async function opiAlLlegarProduccion(fichaId){
         'Aceptar: ACTUALIZARLAS con el montaje y los datos de hoy (se pierden los cambios hechos a mano).\n' +
         'Cancelar: CONSERVARLAS como estaban.\n\nEn los dos casos quedan con el botón rojo «Revisar OP».');
       if(actualizar){ await opiCrear(f, data); return; }
-      await tacticalSupabase.from('ordenes_impresion').update({ estado: 'pendiente', revisada_por: null, revisada_at: null, updated_at: new Date().toISOString() }).eq('id', data.id);
+      const { error: eUpd } = await tacticalSupabase.from('ordenes_impresion').update({ estado: 'pendiente', revisada_por: null, revisada_at: null, updated_at: new Date().toISOString() }).eq('id', data.id);
+      if(eUpd){ console.error(eUpd); if(typeof tacticalAviso === 'function') tacticalAviso('⚠️ No se pudieron marcar las OP para revisar (revisa la conexión).', 'error'); }
       await opiAsegurar(true); if(typeof renderKanban === 'function') renderKanban();
       return;
     }

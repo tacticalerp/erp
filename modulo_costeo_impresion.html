@@ -94,7 +94,7 @@
         <input type="file" id="archivo" accept=".pdf,.ai,.eps,.ps,.jpg,.jpeg,.png,.tif,.tiff,.bmp,.webp" required>
       </label>
       <label>Pliego digital <select id="formato"></select></label>
-      <label>Cantidad de piezas <input type="number" id="cantidad" min="1" value="500" required></label>
+      <label>Cantidad de piezas <input type="number" id="cantidad" min="1" value="100" required></label>
       <label>Piezas por pliego (vacío = automático) <input type="number" id="piezas" min="1" placeholder="automático"></label>
       <label>Ancho cm (solo imágenes) <input type="number" id="ancho" min="0" step="0.1"></label>
       <label>Alto cm (solo imágenes) <input type="number" id="alto" min="0" step="0.1"></label>
@@ -127,7 +127,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-<script src="tactical-supabase.js?v=20261212b"></script>
+<script src="tactical-supabase.js?v=20261212c"></script>
 <script src="precios_tactical.js?v=20261212b"></script>
 <script>
 // URL pública del servicio de cálculo (Railway). Se llena al desplegarlo. Para pruebas: localStorage.costeo_api_url
