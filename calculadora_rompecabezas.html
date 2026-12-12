@@ -288,6 +288,15 @@
       <div class="campo" style="margin-top:10px;">
         <label for="in-plazoEntrega">Plazo de entrega:</label>
         <input type="text" id="in-plazoEntrega" value="A convenir">
+        <script>
+        // Conde 2026-12-12: SOLO en diciembre de 2026 (temporada alta) el plazo viene ya escrito con los tiempos del bot; el 1 de enero
+        // vuelve solo a "A convenir". Se puede editar a mano como siempre. Hora de Colombia (UTC-5).
+        (function(){
+          var hoy = new Date(Date.now() - 5*3600e3).toISOString().slice(0,10);
+          var el = document.getElementById('in-plazoEntrega');
+          if(el && hoy >= '2026-12-01' && hoy <= '2026-12-31') el.value = 'Por alta demanda de temporada: 5 a 6 días hábiles en Bogotá; envíos fuera de Bogotá, 8 a 11 días hábiles. Cuentan desde el anticipo y la aprobación del diseño.';
+        })();
+        </script>
       </div>
       <div style="margin-top:10px; border-top:1px solid var(--borde); padding-top:8px;">
         <div onclick="toggleCondicionesComerciales()" style="cursor:pointer; font-size:0.8rem; color:var(--azul); font-weight:600; user-select:none;">
