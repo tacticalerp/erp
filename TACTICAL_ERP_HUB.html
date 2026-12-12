@@ -4736,10 +4736,16 @@
             kanbanGuardarCampos(f, ['urgente']);
           });
           db_cotizaciones = await tacticalCotizacionesCargar();
-          db_historicoAnual = await tacticalHistoricoAnualCargar();
-          db_historicoMensual = await tacticalHistoricoMensualCargar();
-          db_historicoBalance = await tacticalHistoricoBalanceCargar();
-          db_historicoVentasCliente = await tacticalHistoricoVentasClienteCargar();
+          // Auditoría 2026-12-12: diseño y producción no usan Contabilidad, Radar ni Reportes; no se les descargan
+          // esos datos (menos consumo de Supabase y menos datos sensibles en su navegador). Sin perfil se carga todo, como antes.
+          const rolCarga = window.tacticalUsuarioPerfil && window.tacticalUsuarioPerfil.rol;
+          const cargaFinanzas = !rolCarga || ['administrador', 'comercial', 'contabilidad'].includes(rolCarga);
+          if(cargaFinanzas){
+            db_historicoAnual = await tacticalHistoricoAnualCargar();
+            db_historicoMensual = await tacticalHistoricoMensualCargar();
+            db_historicoBalance = await tacticalHistoricoBalanceCargar();
+            db_historicoVentasCliente = await tacticalHistoricoVentasClienteCargar();
+          }
           // Conde 2026-10-07 (Proyectos): se cargan ANTES que las tareas para que cada fila ya pueda
           // pintar su etiqueta/color; si falla (tabla aún sin crear), el Plan de Tareas sigue igual.
           try { db_proyectos = await tacticalProyectosCargar(); } catch(e){ console.error('Proyectos:', e); db_proyectos = []; }
@@ -4757,15 +4763,19 @@
           tareas.activas.forEach(t => addTask(t.area, t.desc, t.espec, t.emp, t.status, t.id, t.fechaOrigen, t.orden, t.aclaracion, t.fechaLimite, t.proyectoId));
           tareasCargadas = true;
           proyectosRender();
-          db_proveedores = await tacticalProveedoresCargar();
-          db_docventa = await tacticalDocVentaCargar();
-          db_notasCredito = await tacticalNotasCreditoCargar();
+          if(cargaFinanzas){
+            db_proveedores = await tacticalProveedoresCargar();
+            db_docventa = await tacticalDocVentaCargar();
+            db_notasCredito = await tacticalNotasCreditoCargar();
+          }
           db_b2cPedidos = await tacticalB2CPedidosCargar();
-          db_prefacturas = await tacticalPrefacturasCargar();
-          db_ingresos = await tacticalIngresosCargar();
-          db_cxp = await tacticalCxpCargar();
-          db_egresos = await tacticalEgresosCargar();
-          db_gastosFijos = await tacticalGastosFijosCargar();
+          if(cargaFinanzas){
+            db_prefacturas = await tacticalPrefacturasCargar();
+            db_ingresos = await tacticalIngresosCargar();
+            db_cxp = await tacticalCxpCargar();
+            db_egresos = await tacticalEgresosCargar();
+            db_gastosFijos = await tacticalGastosFijosCargar();
+          }
           db_reprocesos = await tacticalReprocesosCargar();
           if(document.getElementById('view-reprocesos') && document.getElementById('view-reprocesos').classList.contains('active-view')){
             renderAllReprocesos();
