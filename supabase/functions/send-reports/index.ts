@@ -552,6 +552,12 @@ const INFORMES: Record<string, Record<string, () => Promise<{ asunto: string; se
 };
 
 Deno.serve(async (req: Request) => {
+  // SEGURIDAD (Conde 2026-12-12): solo los programas (cron) que conocen CRON_SECRET pueden ejecutar esta
+  // función. Sin esto, cualquiera con la clave pública podía dispararla.
+  const CRON_SECRET = Deno.env.get("CRON_SECRET");
+  if (!CRON_SECRET || req.headers.get("x-cron-secret") !== CRON_SECRET) {
+    return new Response(JSON.stringify({ ok: false, error: "no autorizado" }), { status: 401, headers: { "Content-Type": "application/json" } });
+  }
   let body: { rol?: string; cadencia?: string } = {};
   try { body = await req.json(); } catch (_e) { /* body vacío -- se valida abajo */ }
   const { rol, cadencia } = body;

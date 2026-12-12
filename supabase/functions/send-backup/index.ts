@@ -13,9 +13,11 @@
 // límite de tamaño de los adjuntos de correo) -- para abrirlo: descomprimir
 // el .gz y abrir el .json resultante con cualquier editor de texto.
 //
-// Misma lista de tablas que TACTICAL_TABLAS_BACKUP en TACTICAL_ERP_HUB.html
-// (el botón manual "Exportar todo") -- si se agrega una tabla nueva ahí,
-// agregarla acá también a mano.
+// TABLAS (Conde 2026-12-12): además de la lista fija de abajo, le pregunta a la base cuáles tablas
+// existen (función tactical_tablas_respaldo(), supabase/migracion_respaldo_todas_las_tablas.sql) y
+// respalda TODAS -- así una tabla nueva nunca queda por fuera aunque nadie la agregue a la lista.
+// El correo avisa cuáles se encontraron que no estaban en la lista (para agregarlas también al botón
+// "Exportar todo" del Hub, TACTICAL_TABLAS_BACKUP).
 //
 // Se ejecuta sin sesión de usuario (cron), por eso usa la SERVICE_ROLE key
 // (bypasea RLS) en vez del anon key -- igual que send-reports, ya viene
@@ -49,7 +51,21 @@ const TABLAS: string[] = [
   "fototeca_items", "b2c_pedidos", "b2c_pedido_items",
   // Conde 2026-11-26: faltaban estas 13 (mismas que se agregaron al botón del Hub).
   "notas_credito", "proyectos", "montajes_cuaderno", "plotter_montajes", "plotter_sobrantes", "plotter_config", "plotter_cola", "recomendaciones_override", "historico_financiero_anual", "historico_financiero_mensual", "historico_balance_anual", "historico_ventas_cliente", "bot_fotos",
+  // Conde 2026-12-12: OP por parte y Costeo de Impresión.
+  "ordenes_impresion", "costeo_impresion_parametros", "costeo_impresion_historial",
 ];
+
+// Todas las tablas que existen en la base (si la función todavía no está creada, solo la lista fija).
+async function tablasARespaldar(): Promise<{ tablas: string[]; nuevas: string[]; aviso: string }> {
+  const { data, error } = await supabase.rpc("tactical_tablas_respaldo");
+  if (error || !Array.isArray(data)) {
+    return { tablas: TABLAS, nuevas: [], aviso: "No se pudo pedir la lista completa de tablas (¿falta correr migracion_respaldo_todas_las_tablas.sql?): se respaldó solo la lista fija." };
+  }
+  const existentes = data.map((x: unknown) => typeof x === "string" ? x : (x as Record<string, string>).tabla).filter(Boolean);
+  const nuevas = existentes.filter((t: string) => !TABLAS.includes(t)).sort();
+  // Primero la lista fija (orden útil para restaurar: padres antes que hijas), luego las demás.
+  return { tablas: [...TABLAS.filter((t) => existentes.includes(t)), ...nuevas], nuevas, aviso: "" };
+}
 
 // Conde 2026-11-26: Supabase entrega máximo 1.000 filas por consulta -- se lee por páginas para no cortar tablas grandes.
 async function leerTablaCompleta(tabla: string): Promise<unknown[]> {
@@ -93,10 +109,18 @@ function bytesABase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
-Deno.serve(async (_req: Request) => {
+Deno.serve(async (req: Request) => {
+  // SEGURIDAD (Conde 2026-12-12): solo los programas (cron) que conocen CRON_SECRET pueden ejecutar esta
+  // función. Sin esto, cualquiera con la clave pública podía dispararla.
+  const CRON_SECRET = Deno.env.get("CRON_SECRET");
+  if (!CRON_SECRET || req.headers.get("x-cron-secret") !== CRON_SECRET) {
+    return new Response(JSON.stringify({ ok: false, error: "no autorizado" }), { status: 401, headers: { "Content-Type": "application/json" } });
+  }
+
+  const { tablas: TABLAS_HOY, nuevas, aviso } = await tablasARespaldar();
   const data: Record<string, unknown[]> = {};
   const errores: string[] = [];
-  for (const tabla of TABLAS) {
+  for (const tabla of TABLAS_HOY) {
     try {
       data[tabla] = await leerTablaCompleta(tabla);
     } catch (error) {
@@ -112,7 +136,7 @@ Deno.serve(async (_req: Request) => {
   const base64 = bytesABase64(comprimido);
 
   const totalFilas = Object.values(data).reduce((s, arr) => s + arr.length, 0);
-  const resumenTablas = TABLAS.map((t) => `${t}: ${data[t]?.length ?? "ERROR"}`).join(", ");
+  const resumenTablas = TABLAS_HOY.map((t) => `${t}: ${data[t]?.length ?? "ERROR"}`).join(", ");
 
   const html = `
     <div style="font-family:Arial,sans-serif; max-width:600px; margin:0 auto;">
@@ -124,7 +148,9 @@ Deno.serve(async (_req: Request) => {
       </div>
       <div style="padding:20px; border:1px solid #e2e8f0; border-top:none;">
         <p>Copia completa de todos los datos guardados en Supabase, adjunta a este correo (archivo comprimido .json.gz).</p>
-        <p><strong>${TABLAS.length - errores.length} de ${TABLAS.length} tablas respaldadas</strong>, ${totalFilas} registro(s) en total.</p>
+        <p><strong>${TABLAS_HOY.length - errores.length} de ${TABLAS_HOY.length} tablas respaldadas</strong>, ${totalFilas} registro(s) en total.</p>
+        ${aviso ? `<p style="color:#c0392b;">⚠️ ${aviso}</p>` : ""}
+        ${nuevas.length ? `<p style="font-size:13px; color:#7a5b00;">Tablas incluidas que no estaban en la lista fija (agregarlas también al botón del Hub): ${nuevas.join(", ")}</p>` : ""}
         ${errores.length ? `<p style="color:#c0392b;"><strong>⚠️ Fallaron estas tablas:</strong> ${errores.join(", ")}</p>` : ""}
         <p style="font-size:12px; color:#718096;">Para abrirlo: descomprime el .gz y abre el .json con cualquier editor de texto. Detalle por tabla: ${resumenTablas}.</p>
       </div>
@@ -145,7 +171,7 @@ Deno.serve(async (_req: Request) => {
   if (!r.ok) console.error("Error enviando backup por correo:", respData);
 
   return new Response(
-    JSON.stringify({ ok: r.ok, fecha, tablasOk: TABLAS.length - errores.length, tablasError: errores, totalFilas }),
+    JSON.stringify({ ok: r.ok, fecha, tablasOk: TABLAS_HOY.length - errores.length, tablasError: errores, tablasNuevas: nuevas, totalFilas }),
     { headers: { "Content-Type": "application/json" } },
   );
 });
