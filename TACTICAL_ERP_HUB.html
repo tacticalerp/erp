@@ -564,6 +564,14 @@
             body:has(#view-bandeja.active-view) .nav-btn-hub { padding: 4px 10px; font-size: 0.78rem; }
             #view-bandeja > div { padding: 0 !important; }
         }
+        /* Conde 2026-12-12: en el celular, con una conversación abierta, el botón rojo del Hub (abajo a la derecha) tapaba el
+           botón de enviar ➤ y el morado del asistente (abajo a la izquierda) tapaba el 📎. En la Bandeja ya hay "Volver al Hub
+           Principal" arriba y la flecha ← de la conversación, así que ambos flotantes se ocultan solo mientras hay un chat abierto. */
+        @media (max-width: 900px) {
+            body:has(#view-bandeja.active-view .app.ver-chat) #tactical-quicknav,
+            body:has(#view-bandeja.active-view .app.ver-chat) #tactical-bot-btn,
+            body:has(#view-bandeja.active-view .app.ver-chat) #tactical-bot-panel { display: none !important; }
+        }
         /* MÓVIL */
         @media (max-width: 768px) {
             body { padding: 4px; }
