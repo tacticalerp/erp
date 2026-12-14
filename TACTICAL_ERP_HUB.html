@@ -6795,7 +6795,7 @@
         function bjGrabEnviar(){
           const g = bjGrab; if(!g) return;
           if(Date.now() - g.t0 < 800){ bjGrabCancelar(); return; }   // toque accidental: no se manda un audio vacío
-          g.enviar = true; clearInterval(g.timer);
+          g.enviar = true; g.dur = Date.now() - g.t0; clearInterval(g.timer);
           try { g.rec.stop(); } catch(e){ bjGrabTerminado(g); }
         }
         function bjGrabCancelar(){
@@ -6817,7 +6817,7 @@
             if(blob.size > 12 * 1024 * 1024) throw new Error('El audio pesa demasiado');
             if(est) est.textContent = 'Enviando nota de voz…';
             const base64 = await bjLeerBase64(blob);
-            await bjApi(`/api/conversaciones/${g.chat}/enviar-archivo`, {method: 'POST', body: JSON.stringify({tipo: 'audio', base64, mime: g.mime.split(';')[0], filename: 'nota-de-voz', caption: '', nombre: bjNombreUsuario()})});
+            await bjApi(`/api/conversaciones/${g.chat}/enviar-archivo`, {method: 'POST', body: JSON.stringify({tipo: 'audio', base64, mime: g.mime.split(';')[0], filename: 'nota-de-voz', caption: '', duracionMs: g.dur || 0, nombre: bjNombreUsuario()})});
             await bjRecargarTodo();
           } catch(e){ tacticalAviso('No se pudo enviar la nota de voz: ' + e.message); if(est) est.textContent = ''; }
         }
