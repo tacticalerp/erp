@@ -568,9 +568,9 @@
            botón de enviar ➤ y el morado del asistente (abajo a la izquierda) tapaba el 📎. En la Bandeja ya hay "Volver al Hub
            Principal" arriba y la flecha ← de la conversación, así que ambos flotantes se ocultan solo mientras hay un chat abierto. */
         @media (max-width: 900px) {
-            body:has(#view-bandeja.active-view .app.ver-chat) #tactical-quicknav,
-            body:has(#view-bandeja.active-view .app.ver-chat) #tactical-bot-btn,
-            body:has(#view-bandeja.active-view .app.ver-chat) #tactical-bot-panel { display: none !important; }
+            body.bj-chat-abierto:has(#view-bandeja.active-view) #tactical-quicknav,
+            body.bj-chat-abierto:has(#view-bandeja.active-view) #tactical-bot-btn,
+            body.bj-chat-abierto:has(#view-bandeja.active-view) #tactical-bot-panel { display: none !important; }
         }
         /* MÓVIL */
         @media (max-width: 768px) {
@@ -6405,13 +6405,14 @@
         async function bjAbrir(phone){
           bjSel = phone; bjMsgs = []; bjDatos = null; bjModo = 'resp';
           bjQ('app').classList.add('ver-chat');
+          document.body.classList.add('bj-chat-abierto');   // la Bandeja vive en un Shadow DOM: el CSS de fuera no ve 'ver-chat', por eso se marca el body
           const c = bjChats.find(x => x.phone === phone); if(c) c.noleidos = 0;
           bjApi(`/api/conversaciones/${phone}/leido`, {method:'POST'}).catch(() => {});
           try { bjMsgs = await bjApi(`/api/conversaciones/${phone}/mensajes`); } catch(e){ bjMsgs = []; }
           try { bjDatos = await bjApi(`/api/conversaciones/${phone}/datos`); } catch(e){ bjDatos = null; }
           bjPintarLista(); bjPintarChat(); bjPintarPanel();
         }
-        function bjCerrar(){ bjSel = null; bjPanel = false; const a = bjQ('app'); a.classList.remove('ver-chat'); a.classList.remove('panel-on'); bjQ('chat').innerHTML = '<div class="vacio">Elige un chat de la lista</div>'; bjPintarLista(); }
+        function bjCerrar(){ bjSel = null; bjPanel = false; const a = bjQ('app'); a.classList.remove('ver-chat'); a.classList.remove('panel-on'); document.body.classList.remove('bj-chat-abierto'); bjQ('chat').innerHTML = '<div class="vacio">Elige un chat de la lista</div>'; bjPintarLista(); }
         function bjTogglePanel(){ bjPanel = !bjPanel; bjQ('app').classList.toggle('panel-on', bjPanel); bjRefrescarDatos(); }
         async function bjRefrescarDatos(){ if(!bjSel) return; try { bjDatos = await bjApi(`/api/conversaciones/${bjSel}/datos`); } catch(e){} bjPintarPanel(); }
 
