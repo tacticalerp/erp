@@ -6485,7 +6485,7 @@
           const vencida = bjRest(c) <= 0;
           let entrada;
           // Celular: el encabezado oculta sus botones (poco espacio), así que "Devolver al bot" y "Resuelto" van en una fila propia sobre la caja de escribir.
-          const devM = tomado ? '<div class="devm"><button class="bt g" onclick="bjDevolver()">🤖 Devolver al bot</button><button class="bt g" onclick="bjResolver()">✓ Resuelto</button></div>' : '';
+          const devM = tomado ? '<div class="devm"><button class="bt g" onclick="bjDevolver()">🤖 Devolver al bot</button><button class="bt g" onclick="bjResolver()">✓ Resuelto</button>' + (bjEsAdmin() ? '<button class="bt g" onclick="bjProbarAudios()" title="Manda 6 versiones de un audio de prueba a este chat para ver cuál acepta WhatsApp">🧪 Audios</button>' : '') + '</div>' : '';
           if(vencida) entrada = `${devM}<div class="bloqueo"><span>⏱ Pasaron más de 24 h desde el último mensaje del cliente. WhatsApp solo permite enviarle una <b>plantilla aprobada</b>.</span>${tomado ? '<button class="bt v" onclick="bjAbrirPlantillas()">Enviar plantilla</button>' : '<button class="bt v" onclick="bjTomar()">Tomar este chat</button>'}</div>`;
           else if(tomado) entrada = `${devM}<div class="modo"><span class="${bjModo === 'resp' ? 'on' : ''}" onclick="bjModo='resp';bjPintarChat()">Responder al cliente</span><span class="n ${bjModo === 'nota' ? 'on' : ''}" onclick="bjModo='nota';bjPintarChat()">Nota interna</span><span class="ayuda-r" id="estado-env"></span><span class="ayuda-r" onclick="bjAbrirEditorRapidas()">✎ Respuestas rápidas</span></div>
             <div class="ent"><div class="rapidas" id="rap"></div><span class="ico" title="Adjuntar foto o documento" onclick="bjQ('arch').click()">📎</span><input type="file" id="arch" style="display:none" accept="image/jpeg,image/png,image/webp,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt" onchange="bjArchivoElegido(this)"><textarea id="txt" rows="1" placeholder="${bjModo === 'nota' ? 'Nota interna (el cliente no la ve)' : 'Escribe un mensaje o / para respuestas rápidas'}" oninput="bjRap()" onkeydown="if(event.key==='Enter'&&!event.shiftKey&&window.innerWidth>900){event.preventDefault();bjEnviar();}"></textarea>${bjModo === 'nota' ? '' : '<span class="ico" title="Grabar nota de voz" onclick="bjGrabIniciar()">🎤</span>'}<button class="env" onclick="bjEnviar()">➤</button><div class="gbar"><span class="punto">●</span><span class="gt" id="gt">0:00</span><span class="gx" title="Cancelar y descartar" onclick="bjGrabCancelar()">🗑</span><button class="env" title="Enviar nota de voz" onclick="bjGrabEnviar()">➤</button></div></div>`;
@@ -6761,6 +6761,13 @@
             await bjApi(`/api/conversaciones/${g.chat}/enviar-archivo`, {method: 'POST', body: JSON.stringify({tipo: 'audio', base64, mime: g.mime.split(';')[0], filename: 'nota-de-voz', caption: '', nombre: bjNombreUsuario()})});
             await bjRecargarTodo();
           } catch(e){ tacticalAviso('No se pudo enviar la nota de voz: ' + e.message); if(est) est.textContent = ''; }
+        }
+
+        // Prueba de formatos de nota de voz (2026-12-14): manda 6 versiones de un audio de 2 s a ESTE chat (debe ser tuyo de pruebas y estar tomado).
+        async function bjProbarAudios(){
+          if(!confirm('Se enviarán a ESTE chat 6 mensajes de texto y 6 audios de prueba (un tono de 2 segundos). Úsalo solo en tu chat de pruebas. ¿Continuar?')) return;
+          try { const r = await bjApi(`/api/conversaciones/${bjSel}/probar-audios`, {method:'POST', body: '{}'}); await bjRecargarTodo(); tacticalAviso('Prueba enviada: ' + (r.resumen || []).join(' · ')); }
+          catch(e){ tacticalAviso('No se pudo probar: ' + e.message); }
         }
 
         // ---------- Plantillas de WhatsApp (ventana de 24 h cerrada) ----------
