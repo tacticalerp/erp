@@ -6195,7 +6195,12 @@
   .ent .env{background:var(--wa-green); color:#fff; border:none; width:46px; height:46px; flex:0 0 46px; border-radius:50%; cursor:pointer; display:flex; align-items:center; justify-content:center; box-shadow:0 1px 2px rgba(11,20,26,.25)}
   /* Notas de voz (Conde 2026-12-14): el 🎤 graba; mientras graba, la barra de escribir se cambia por contador + cancelar + enviar */
   .ent .gbar{display:none; flex:1; align-items:center; gap:10px; background:transparent; min-height:46px}
-  .ent.grabando > :not(.gbar){display:none}
+  .ent.grabando > :not(.gbar):not(.env){display:none}
+  .ent .env{touch-action:none; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none}
+  .ent.grabando .env{transform:scale(1.35); background:#d93025; transition:transform .12s}
+  .ent.grabando.cancelando .env{background:#667781}
+  .gbar .gdes{color:var(--wa-sub); font-size:.9rem; white-space:nowrap}
+  .ent.cancelando .gdes{color:#d93025; font-weight:600}
   .ent.grabando .gbar{display:flex}
   .gbar .punto{color:#d93025; animation:parp 1s infinite; font-size:.8rem}
   @keyframes parp{50%{opacity:.2}}
@@ -6489,7 +6494,7 @@
           const devM = tomado ? '<div class="devm"><button class="bt g" onclick="bjDevolver()">🤖 Devolver al bot</button><button class="bt g" onclick="bjResolver()">✓ Resuelto</button>' + (bjEsAdmin() ? '<button class="bt g" onclick="bjProbarAudios()" title="Manda 6 versiones de un audio de prueba a este chat para ver cuál acepta WhatsApp">🧪 Audios</button>' : '') + '</div>' : '';
           if(vencida) entrada = `${devM}<div class="bloqueo"><span>⏱ Pasaron más de 24 h desde el último mensaje del cliente. WhatsApp solo permite enviarle una <b>plantilla aprobada</b>.</span>${tomado ? '<button class="bt v" onclick="bjAbrirPlantillas()">Enviar plantilla</button>' : '<button class="bt v" onclick="bjTomar()">Tomar este chat</button>'}</div>`;
           else if(tomado) entrada = `${devM}<div class="modo"><span class="${bjModo === 'resp' ? 'on' : ''}" onclick="bjModo='resp';bjPintarChat()">Responder al cliente</span><span class="n ${bjModo === 'nota' ? 'on' : ''}" onclick="bjModo='nota';bjPintarChat()">Nota interna</span><span class="ayuda-r" id="estado-env"></span><span class="ayuda-r" onclick="bjAbrirEditorRapidas()">✎ Respuestas rápidas</span></div>
-            <div class="ent"><div class="rapidas" id="rap"></div><div class="caja"><textarea id="txt" rows="1" placeholder="${bjModo === 'nota' ? 'Nota interna (el cliente no la ve)' : 'Mensaje'}" oninput="bjRap();bjIconoEnv()" onkeydown="if(event.key==='Enter'&&!event.shiftKey&&window.innerWidth>900){event.preventDefault();bjEnvOMic();}"></textarea><span class="ico" title="Adjuntar" onclick="bjQ('arch').click()">${BJ_SVG.clip}</span><input type="file" id="arch" style="display:none" accept="image/jpeg,image/png,image/webp,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt" onchange="bjArchivoElegido(this)">${bjModo === 'nota' ? '' : '<span class="ico" title="Cámara" onclick="bjQ(\'cam\').click()">' + BJ_SVG.cam + '</span><input type="file" id="cam" style="display:none" accept="image/*" capture="environment" onchange="bjArchivoElegido(this)">'}</div><button class="env" id="envb" onclick="bjEnvOMic()">${BJ_SVG.mic}</button><div class="gbar"><span class="gx" title="Cancelar y descartar" onclick="bjGrabCancelar()">${BJ_SVG.basura}</span><span class="punto">●</span><span class="gt" id="gt">0:00</span><button class="env" title="Enviar nota de voz" onclick="bjGrabEnviar()">${BJ_SVG.send}</button></div></div>`;
+            <div class="ent"><div class="rapidas" id="rap"></div><div class="caja"><textarea id="txt" rows="1" placeholder="${bjModo === 'nota' ? 'Nota interna (el cliente no la ve)' : 'Mensaje'}" oninput="bjRap();bjIconoEnv()" onkeydown="if(event.key==='Enter'&&!event.shiftKey&&window.innerWidth>900){event.preventDefault();bjEnvOMic();}"></textarea><span class="ico" title="Adjuntar" onclick="bjQ('arch').click()">${BJ_SVG.clip}</span><input type="file" id="arch" style="display:none" accept="image/jpeg,image/png,image/webp,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt" onchange="bjArchivoElegido(this)">${bjModo === 'nota' ? '' : '<span class="ico" title="Cámara" onclick="bjQ(\'cam\').click()">' + BJ_SVG.cam + '</span><input type="file" id="cam" style="display:none" accept="image/*" capture="environment" onchange="bjArchivoElegido(this)">'}</div><div class="gbar"><span class="punto">●</span><span class="gt" id="gt">0:00</span><span class="gdes" id="gdes">‹ Desliza para cancelar</span></div><button class="env" id="envb" onclick="bjEnvOMic()" onpointerdown="bjMicDown(event)" onpointermove="bjMicMove(event)" onpointerup="bjMicUp(event)" onpointercancel="bjMicCancelar()" oncontextmenu="return false">${BJ_SVG.mic}</button></div>`;
           else if(c.estado === 'posiblebot') entrada = `<div class="bloqueo"><span>🤖 <b>Posible bot o IA.</b> El bot dejó de contestar para no gastar tokens. Si en realidad es una persona, confírmalo y el bot vuelve a atenderla.</span><button class="bt v" onclick="bjNoEsBot()">No es un bot</button><button class="bt g" onclick="bjTomar()">Tomar este chat</button></div>`;
           else entrada = `<div class="bloqueo"><span>${c.estado === 'bot' ? '🤖 El bot atiende este chat.' : '🔔 Este chat necesita a una persona.'} Para escribirle tú, toma el chat: el bot se pausa solo.</span>${c.estado === 'bot' ? '<button class="bt g" onclick="bjEsBot()" title="Si quien escribe es otro bot, una IA o una respuesta automática">🤖 Es un bot/IA</button>' : ''}<button class="bt v" onclick="bjTomar()">Tomar este chat</button></div>`;
           h.innerHTML = `
@@ -6724,10 +6729,40 @@
           b.innerHTML = hayTexto ? BJ_SVG.send : BJ_SVG.mic;
           b.title = hayTexto ? 'Enviar' : 'Grabar nota de voz';
         }
+        // Con texto, el botón verde envía (un toque). Sin texto es el micrófono: SOLO graba mientras se mantiene presionado, como en WhatsApp.
         function bjEnvOMic(){
           const t = bjQ('txt'); if(!t) return;
-          if(t.value.trim() || bjModo === 'nota') bjEnviar(); else bjGrabIniciar();
+          if(t.value.trim() || bjModo === 'nota') bjEnviar();
         }
+        let bjPress = null;
+        async function bjMicDown(ev){
+          const t = bjQ('txt'); if(!t || t.value.trim() || bjModo === 'nota' || bjGrab) return;
+          ev.preventDefault();
+          try { ev.currentTarget.setPointerCapture(ev.pointerId); } catch(e){}
+          const p = bjPress = {x0: ev.clientX, soltado: false, cancelar: false};
+          const ok = await bjGrabIniciar();
+          if(!ok){ bjPress = null; return; }
+          if(p.soltado){ bjGrabCancelar(); bjPress = null; tacticalAviso('Mantén presionado el micrófono mientras hablas y suelta para enviar.'); }
+        }
+        function bjMicMove(ev){
+          const p = bjPress; if(!p || !bjGrab) return;
+          p.cancelar = (ev.clientX - p.x0) < -90;   // deslizar a la izquierda cancela
+          const ent = bjQ('txt') && bjQ('txt').closest('.ent'); if(ent) ent.classList.toggle('cancelando', p.cancelar);
+          const d = bjQ('gdes'); if(d) d.textContent = p.cancelar ? 'Suelta para cancelar' : '‹ Desliza para cancelar';
+        }
+        function bjMicUp(ev){
+          const p = bjPress; if(!p) return;
+          p.soltado = true;
+          try { ev.currentTarget.releasePointerCapture(ev.pointerId); } catch(e){}
+          if(!bjGrab) return;   // aún se está pidiendo el micrófono: bjMicDown se encarga al terminar
+          bjPress = null;
+          if(p.cancelar) { bjGrabCancelar(); return; }
+          if(Date.now() - bjGrab.t0 < 800){ bjGrabCancelar(); tacticalAviso('Mantén presionado el micrófono mientras hablas y suelta para enviar.'); return; }
+          bjGrabEnviar();
+        }
+        function bjMicCancelar(){ bjPress = null; if(bjGrab) bjGrabCancelar(); }   // el sistema le quitó el dedo (llamada, gesto, etc.)
+        // Si el navegador pasa a segundo plano (cambias de app o se apaga la pantalla), se descarta: no puede quedar grabando solo.
+        document.addEventListener('visibilitychange', () => { if(document.hidden && bjGrab){ bjMicCancelar(); tacticalAviso('La grabación se canceló porque saliste de la pantalla.'); } });
         let bjGrab = null;
         function bjGrabMime(){
           for(const m of ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4', 'audio/webm']) if(MediaRecorder.isTypeSupported(m)) return m;
@@ -6735,26 +6770,27 @@
         }
         function bjGrabPintar(){
           const t = bjQ('txt'); const ent = t ? t.closest('.ent') : null;
-          if(ent) ent.classList.toggle('grabando', !!bjGrab);
+          if(ent){ ent.classList.toggle('grabando', !!bjGrab); if(!bjGrab) ent.classList.remove('cancelando'); }
           const gt = bjQ('gt');
           if(gt && bjGrab){ const s = Math.floor((Date.now() - bjGrab.t0) / 1000); gt.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
         }
         async function bjGrabIniciar(){
-          if(bjGrab) return;
-          if(!navigator.mediaDevices || !window.MediaRecorder){ tacticalAviso('Este navegador no permite grabar audio. Usa Chrome.'); return; }
+          if(bjGrab) return false;
+          if(!navigator.mediaDevices || !window.MediaRecorder){ tacticalAviso('Este navegador no permite grabar audio. Usa Chrome.'); return false; }
           let stream;
           try { stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true}}); }
-          catch(e){ tacticalAviso('No se pudo usar el micrófono: ' + (e.name === 'NotAllowedError' ? 'permite el micrófono para esta página (candado junto a la dirección) y vuelve a intentar.' : e.message)); return; }
+          catch(e){ tacticalAviso('No se pudo usar el micrófono: ' + (e.name === 'NotAllowedError' ? 'permite el micrófono para esta página (candado junto a la dirección) y vuelve a intentar.' : e.message)); return false; }
           const mime = bjGrabMime();
           let rec;
           try { rec = mime ? new MediaRecorder(stream, {mimeType: mime}) : new MediaRecorder(stream); }
-          catch(e){ stream.getTracks().forEach(t => t.stop()); tacticalAviso('No se pudo iniciar la grabación: ' + e.message); return; }
+          catch(e){ stream.getTracks().forEach(t => t.stop()); tacticalAviso('No se pudo iniciar la grabación: ' + e.message); return false; }
           const g = bjGrab = {rec, stream, chunks: [], t0: Date.now(), enviar: false, mime: (rec.mimeType || mime || 'audio/webm'), chat: bjSel, timer: null};
-          rec.ondataavailable = ev => { if(ev.data && ev.data.size) g.chunks.push(ev.data); };
+          rec.ondataavailable = ev => { if(ev.data && ev.data.size) g.chunks.push(ev.data); if(Date.now() - g.t0 >= 300000) bjGrabEnviar(); };   // tope de 5 min, comprobado también aquí por si el navegador frena los temporizadores
           rec.onstop = () => bjGrabTerminado(g);
           rec.start(1000);
           g.timer = setInterval(() => { bjGrabPintar(); if(Date.now() - g.t0 >= 300000) bjGrabEnviar(); }, 250);
           bjGrabPintar();
+          return true;
         }
         function bjGrabEnviar(){
           const g = bjGrab; if(!g) return;
@@ -6768,6 +6804,7 @@
           try { g.rec.stop(); } catch(e){ bjGrabTerminado(g); }
         }
         async function bjGrabTerminado(g){
+          if(g.terminado) return; g.terminado = true;   // puede llamarse dos veces (onstop y el respaldo): se envía una sola vez
           clearInterval(g.timer);
           try { g.stream.getTracks().forEach(t => t.stop()); } catch(e){}
           if(bjGrab === g) bjGrab = null;
