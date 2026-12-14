@@ -2651,6 +2651,7 @@
                         <input type="password" id="botwa-key" placeholder="Clave del bot (HUB_API_KEY)" style="width:220px; padding:8px; border:1px solid #cbd5e0; border-radius:6px;">
                         <button class="btn-action" onclick="botwaGuardarConfig()"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px; flex-shrink:0; margin-right:4px;"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline><polyline points="7 3 7 8 15 8"></polyline></svg>Guardar</button>
                         <button class="btn-submit" style="width:auto;" onclick="botwaCargarPedidos()"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px; flex-shrink:0; margin-right:4px;"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>Buscar pedidos nuevos</button>
+                        <button class="btn-action" id="botwa-probar" onclick="botwaProbarVistaPrevia()" title="Arma una muestra de prueba en el servidor del bot (sin IA y sin escribirle a nadie) para ver si la vista previa funciona">🧪 Probar vista previa</button>
                     </div>
                     <p id="botwa-estado" style="font-size:0.85em; color:#64748b; margin-top:8px;"></p>
                 </div>
@@ -6097,6 +6098,21 @@
         }
         function botwaKey(){
           return (localStorage.getItem('tactical_botwa_key')||'').trim();
+        }
+        // Diagnóstico (2026-12-14): pide al servidor del bot armar una vista previa con una foto de prueba; dice si Chromium y la cuenta del bot en el ERP funcionan.
+        async function botwaProbarVistaPrevia(){
+          const url = botwaUrlBase(), key = botwaKey();
+          if(!url || !key){ tacticalAviso('Primero guarda la URL y la clave del bot (arriba).'); return; }
+          const btn = document.getElementById('botwa-probar'); const txt = btn.textContent; btn.disabled = true; btn.textContent = 'Probando… (puede tardar hasta 1 min)';
+          try {
+            const r = await fetch(url + '/api/diagnostico/vista-previa', { headers: { 'x-api-key': key } });
+            if(r.status === 404){ tacticalAviso('El servidor del bot aún no tiene el diagnóstico (se está actualizando). Intenta en 2 minutos.'); return; }
+            if(r.status === 401){ tacticalAviso('La clave del bot no coincide con la de Railway (HUB_API_KEY).'); return; }
+            const d = await r.json();
+            if(d.ok) tacticalAviso('✅ La vista previa funciona en el servidor (' + Math.round(d.ms / 1000) + ' s, ' + Math.round(d.bytes / 1024) + ' KB).');
+            else tacticalAviso('❌ La vista previa NO funciona: ' + d.error + (d.chromium ? '' : ' · No se encontró Chromium en el servidor.') + (d.cuentaBotConfigurada === false ? ' · Falta la cuenta del bot (MONTAJE_BOT_EMAIL/PASSWORD).' : ''));
+          } catch(e){ tacticalAviso('No se pudo consultar el servidor del bot: ' + e.message); }
+          finally { btn.disabled = false; btn.textContent = txt; }
         }
         function botwaGuardarConfig(){
           localStorage.setItem('tactical_botwa_url', document.getElementById('botwa-url').value.trim());
