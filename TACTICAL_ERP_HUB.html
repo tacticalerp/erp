@@ -6468,6 +6468,7 @@
             // Nota de voz enviada desde la Bandeja: se puede reproducir (el audio de un cliente solo trae su transcripción).
             cuerpo = (m.by !== 'cliente' && media) ? `<div class="aud" data-media="${bjEsc(media)}">🎤 cargando nota de voz…</div>` : `🎤 <i>Audio</i><br>${bjEsc(m.texto)}`;
           }
+          else if(m.tipo === 'video'){ cuerpo = '🎬 <b>Video enviado</b>' + (m.texto ? '<br>' + bjEsc(m.texto) : ''); }
           else if(m.tipo === 'document'){ cuerpo = full ? `<a href="#" data-full="${bjEsc(full)}" onclick="event.preventDefault();bjVerGrande(this)" style="color:#0a6e3a;font-weight:600">📄 ${bjEsc(m.texto)}</a>` : `📄 ${bjEsc(m.texto)}`; }
           else { cuerpo = bjEsc(m.texto); }
           const tk = m.by === 'cliente' ? '' : '<span class="tk">✓✓</span>';
@@ -6494,7 +6495,7 @@
           const devM = tomado ? '<div class="devm"><button class="bt g" onclick="bjDevolver()">🤖 Devolver al bot</button><button class="bt g" onclick="bjResolver()">✓ Resuelto</button>' + (bjEsAdmin() ? '<button class="bt g" onclick="bjProbarAudios()" title="Manda 6 versiones de un audio de prueba a este chat para ver cuál acepta WhatsApp">🧪 Audios</button>' : '') + '</div>' : '';
           if(vencida) entrada = `${devM}<div class="bloqueo"><span>⏱ Pasaron más de 24 h desde el último mensaje del cliente. WhatsApp solo permite enviarle una <b>plantilla aprobada</b>.</span>${tomado ? '<button class="bt v" onclick="bjAbrirPlantillas()">Enviar plantilla</button>' : '<button class="bt v" onclick="bjTomar()">Tomar este chat</button>'}</div>`;
           else if(tomado) entrada = `${devM}<div class="modo"><span class="${bjModo === 'resp' ? 'on' : ''}" onclick="bjModo='resp';bjPintarChat()">Responder al cliente</span><span class="n ${bjModo === 'nota' ? 'on' : ''}" onclick="bjModo='nota';bjPintarChat()">Nota interna</span><span class="ayuda-r" id="estado-env"></span><span class="ayuda-r" onclick="bjAbrirEditorRapidas()">✎ Respuestas rápidas</span></div>
-            <div class="ent"><div class="rapidas" id="rap"></div><div class="caja"><textarea id="txt" rows="1" placeholder="${bjModo === 'nota' ? 'Nota interna (el cliente no la ve)' : 'Mensaje'}" oninput="bjRap();bjIconoEnv()" onkeydown="if(event.key==='Enter'&&!event.shiftKey&&window.innerWidth>900){event.preventDefault();bjEnvOMic();}"></textarea><span class="ico" title="Adjuntar" onclick="bjQ('arch').click()">${BJ_SVG.clip}</span><input type="file" id="arch" style="display:none" accept="image/jpeg,image/png,image/webp,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt" onchange="bjArchivoElegido(this)">${bjModo === 'nota' ? '' : '<span class="ico" title="Cámara" onclick="bjQ(\'cam\').click()">' + BJ_SVG.cam + '</span><input type="file" id="cam" style="display:none" accept="image/*" capture="environment" onchange="bjArchivoElegido(this)">'}</div><div class="gbar"><span class="punto">●</span><span class="gt" id="gt">0:00</span><span class="gdes" id="gdes">‹ Desliza para cancelar</span></div><button class="env" id="envb" onclick="bjEnvOMic()" onpointerdown="bjMicDown(event)" onpointermove="bjMicMove(event)" onpointerup="bjMicUp(event)" onpointercancel="bjMicCancelar()" oncontextmenu="return false">${BJ_SVG.mic}</button></div>`;
+            <div class="ent"><div class="rapidas" id="rap"></div><div class="caja"><textarea id="txt" rows="1" placeholder="${bjModo === 'nota' ? 'Nota interna (el cliente no la ve)' : 'Mensaje'}" oninput="bjRap();bjIconoEnv()" onkeydown="if(event.key==='Enter'&&!event.shiftKey&&window.innerWidth>900){event.preventDefault();bjEnvOMic();}"></textarea><span class="ico" title="Adjuntar" onclick="bjQ('arch').click()">${BJ_SVG.clip}</span><input type="file" id="arch" style="display:none" accept="image/jpeg,image/png,image/webp,video/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt" onchange="bjArchivoElegido(this)">${bjModo === 'nota' ? '' : '<span class="ico" title="Cámara" onclick="bjQ(\'cam\').click()">' + BJ_SVG.cam + '</span><input type="file" id="cam" style="display:none" accept="image/*,video/*" capture="environment" onchange="bjArchivoElegido(this)">'}</div><div class="gbar"><span class="punto">●</span><span class="gt" id="gt">0:00</span><span class="gdes" id="gdes">‹ Desliza para cancelar</span></div><button class="env" id="envb" onclick="bjEnvOMic()" onpointerdown="bjMicDown(event)" onpointermove="bjMicMove(event)" onpointerup="bjMicUp(event)" onpointercancel="bjMicCancelar()" oncontextmenu="return false">${BJ_SVG.mic}</button></div>`;
           else if(c.estado === 'posiblebot') entrada = `<div class="bloqueo"><span>🤖 <b>Posible bot o IA.</b> El bot dejó de contestar para no gastar tokens. Si en realidad es una persona, confírmalo y el bot vuelve a atenderla.</span><button class="bt v" onclick="bjNoEsBot()">No es un bot</button><button class="bt g" onclick="bjTomar()">Tomar este chat</button></div>`;
           else entrada = `<div class="bloqueo"><span>${c.estado === 'bot' ? '🤖 El bot atiende este chat.' : '🔔 Este chat necesita a una persona.'} Para escribirle tú, toma el chat: el bot se pausa solo.</span>${c.estado === 'bot' ? '<button class="bt g" onclick="bjEsBot()" title="Si quien escribe es otro bot, una IA o una respuesta automática">🤖 Es un bot/IA</button>' : ''}<button class="bt v" onclick="bjTomar()">Tomar este chat</button></div>`;
           h.innerHTML = `
@@ -6700,6 +6701,7 @@
           const est = bjQ('estado-env'); const caption = (bjQ('txt') && bjModo === 'resp') ? bjQ('txt').value.trim() : '';
           try {
             let tipo, blob = file, mime = file.type, nombre = file.name;
+            if(file.type.startsWith('video/') || /\.(mp4|mov|3gp|m4v|webm|mkv)$/i.test(file.name)){ await bjEnviarVideo(file, caption); return; }
             if(file.type.startsWith('image/')){ tipo = 'image'; const o = await bjImagenOptimizada(file); blob = o.blob; mime = o.mime; nombre = o.nombre; }
             else { tipo = 'document'; if(file.size > 15 * 1024 * 1024) throw new Error('El documento pesa más de 15 MB'); }
             if(est) est.textContent = 'Enviando ' + nombre + '…';
@@ -6708,6 +6710,40 @@
             if(bjQ('txt')) bjQ('txt').value = '';
             await bjRecargarTodo();
           } catch(e){ tacticalAviso('No se pudo enviar el archivo: ' + e.message); if(est) est.textContent = ''; }
+        }
+
+        // Video (Conde 2026-12-14: las muestras para el cobro son videos del producto terminado). Se sube tal cual, como archivo (sin base64),
+        // con porcentaje de avance; el servidor lo comprime a lo que acepta WhatsApp (MP4, máx. 16 MB). Hasta 120 MB y 5 min.
+        function bjEnviarVideo(file, caption){
+          return new Promise((resolve) => {
+            const est = bjQ('estado-env'); const chat = bjSel;
+            const fin = (msg) => { if(est) est.textContent = ''; if(msg) tacticalAviso(msg); resolve(); };
+            if(file.size > 120 * 1024 * 1024){ fin('El video pesa más de 120 MB: recórtalo o mándalo en partes.'); return; }
+            const url = botwaUrlBase(), key = botwaKey();
+            if(!url || !key){ fin('Falta configurar la URL y la clave del bot en la sección "Bot WhatsApp".'); return; }
+            const q = '?filename=' + encodeURIComponent(file.name || 'video') + '&caption=' + encodeURIComponent((caption || '').slice(0, 900)) + '&nombre=' + encodeURIComponent(bjNombreUsuario() || '');
+            const xhr = new XMLHttpRequest();
+            xhr.open('POST', url + '/api/conversaciones/' + chat + '/enviar-video' + q);
+            xhr.setRequestHeader('x-api-key', key);
+            xhr.setRequestHeader('content-type', 'application/octet-stream');
+            const mb = (file.size / 1048576).toFixed(1);
+            if(est) est.textContent = 'Subiendo video (' + mb + ' MB)… 0 %';
+            xhr.upload.onprogress = (e) => { if(est && e.lengthComputable){ const p = Math.round(e.loaded * 100 / e.total); est.textContent = p < 100 ? 'Subiendo video (' + mb + ' MB)… ' + p + ' %' : 'Preparando el video para WhatsApp… (puede tardar un poco)'; } };
+            xhr.onerror = () => fin('No se pudo enviar el video: se cortó la conexión. Revisa la señal e inténtalo de nuevo.');
+            xhr.ontimeout = () => fin('No se pudo enviar el video: tardó demasiado.');
+            xhr.timeout = 14 * 60 * 1000;
+            xhr.onload = async () => {
+              if(xhr.status >= 200 && xhr.status < 300){
+                if(bjQ('txt') && caption) bjQ('txt').value = '';
+                try { bjIconoEnv(); await bjRecargarTodo(); } catch(e){}
+                fin(); tacticalAviso('✅ Video enviado');
+              } else {
+                let msg = 'HTTP ' + xhr.status; try { const j = JSON.parse(xhr.responseText); if(j && j.error) msg = j.error; } catch(_){}
+                fin('No se pudo enviar el video: ' + msg);
+              }
+            };
+            xhr.send(file);
+          });
         }
 
         // ---------- Notas de voz (Conde 2026-12-14) ----------
