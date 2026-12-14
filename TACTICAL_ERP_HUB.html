@@ -6449,12 +6449,36 @@
           cont.innerHTML = lista.map(c => {
             const r = bjFmtRest(c), clk = r.cls === 'ok' ? 'ck' : r.cls;
             const pref = c.ultimoBy && c.ultimoBy !== 'cliente' ? '<span style="color:#53bdeb">✓✓</span> ' : '';
-            return `<div class="it ${bjSel === c.phone ? 'sel' : ''}" onclick="bjAbrir('${c.phone}')">
+            return `<div class="it ${bjSel === c.phone ? 'sel' : ''}" onclick="bjClicFila('${c.phone}')" oncontextmenu="bjMenuFila(event,'${c.phone}');return false" ontouchstart="bjFilaTocar('${c.phone}')" ontouchend="bjFilaSoltar()" ontouchmove="bjFilaSoltar()" ontouchcancel="bjFilaSoltar()">
               <div class="av" style="background:${bjColor(c)}">${bjEsc(bjIni(c))}</div>
               <div class="t"><div class="l1"><span class="nm">${bjEsc(bjNombreChat(c))}</span><span class="hr ${c.noleidos ? 'nl' : ''}">${bjHoraLista(c.ultimoTs)}</span></div>
               <div class="l2"><span class="pv">${pref}${bjEsc(c.ultimoTexto)}</span>${c.noleidos ? `<span class="badge">${c.noleidos}</span>` : ''}</div>
               <div class="etq"><span class="e ${BJ_ETQ[c.estado][1]}">${BJ_ETQ[c.estado][0]}</span>${c.asignadoA ? `<span class="e ok">${bjEsc(c.asignadoA)}</span>` : ''}<span class="e tg">${bjEsc(c.producto)}${c.fichas ? ' · ' + c.fichas + 'f' : ''}</span>${bjChipsEtq(c)}<span class="e ${clk}">⏱ ${r.corto}</span></div></div></div>`;
           }).join('') || '<div class="vacio">No hay chats aquí.</div>';
+        }
+
+        // "Marcar como no leído" (igual que WhatsApp): el chat vuelve a quedar con el punto verde para hacerle seguimiento después.
+        // En la lista: clic derecho (PC) o dejar pulsado el chat (celular). Si ya estaba sin leer, la misma acción lo marca como leído.
+        let bjFilaTimer = null, bjFilaLargo = false;
+        function bjFilaTocar(phone){ bjFilaLargo = false; clearTimeout(bjFilaTimer); bjFilaTimer = setTimeout(() => { bjFilaLargo = true; if(navigator.vibrate) try { navigator.vibrate(30); } catch(_){} bjAlternarNoLeido(phone); }, 600); }
+        function bjFilaSoltar(){ clearTimeout(bjFilaTimer); }
+        function bjClicFila(phone){ if(bjFilaLargo){ bjFilaLargo = false; return; } bjAbrir(phone); }
+        function bjMenuFila(ev, phone){ ev.preventDefault(); bjAlternarNoLeido(phone); }
+        async function bjAlternarNoLeido(phone){
+          const c = bjChats.find(x => x.phone === phone); if(!c) return;
+          if(c.noleidos){
+            c.noleidos = 0; bjPintarLista(); bjAvisar(); tacticalAviso('Marcado como leído');
+            bjApi(`/api/conversaciones/${phone}/leido`, {method:'POST'}).catch(() => {});
+          } else await bjMarcarNoLeido(phone, true);
+        }
+        async function bjMarcarNoLeido(phone, quedarse){
+          const c = bjChats.find(x => x.phone === phone); if(!c) return;
+          try { await bjApi(`/api/conversaciones/${phone}/leido`, {method:'POST', body: JSON.stringify({noleido: true})}); }
+          catch(e){ tacticalAviso(e.message); return; }
+          c.noleidos = c.noleidos || 1;
+          if(!quedarse && bjSel === phone) bjCerrar();   // salir del chat para que no se marque leído otra vez
+          bjPintarLista(); bjNoLeidosPrev = null; bjAvisar();   // sin sonido: lo marcó el propio usuario
+          tacticalAviso('Marcado como no leído · aparece en el filtro "No leídos"');
         }
 
         async function bjAbrir(phone){
@@ -6535,7 +6559,7 @@
           h.innerHTML = `
             <div class="ch"><span class="volver" onclick="bjCerrar()">${BJ_SVG.atras}</span><div class="av" style="background:${bjColor(c)}">${bjEsc(bjIni(c))}</div>
               <div class="info" onclick="bjTogglePanel()"><b>${bjEsc(bjNombreChat(c))}</b><small>${bjEsc(bjIdTexto(c))} · toca para ver datos del pedido</small></div>
-              <div class="acc">${tomado ? '<button class="bt g" onclick="bjDevolver()">Devolver al bot</button><button class="bt g" onclick="bjResolver()">✓ Resuelto</button><button class="bt g" onclick="bjPerdido()">✗ Perdido</button>' : ''}<button class="bt g" onclick="bjAbrirEtiquetas()">🏷 Etiquetas</button>${bjEsAdmin() ? '<button class="bt g" onclick="bjReiniciarMemoria()" title="Borra lo que el bot recuerda de este cliente (para pruebas). El chat visible no se borra.">↺ Reiniciar bot</button>' : ''}<button class="bt g" onclick="bjTogglePanel()">Pedido / lead</button></div></div>
+              <div class="acc">${tomado ? '<button class="bt g" onclick="bjDevolver()">Devolver al bot</button><button class="bt g" onclick="bjResolver()">✓ Resuelto</button><button class="bt g" onclick="bjPerdido()">✗ Perdido</button>' : ''}<button class="bt g" onclick="bjMarcarNoLeido('${c.phone}')" title="Dejar el chat como no leído para hacerle seguimiento después">● No leído</button><button class="bt g" onclick="bjAbrirEtiquetas()">🏷 Etiquetas</button>${bjEsAdmin() ? '<button class="bt g" onclick="bjReiniciarMemoria()" title="Borra lo que el bot recuerda de este cliente (para pruebas). El chat visible no se borra.">↺ Reiniciar bot</button>' : ''}<button class="bt g" onclick="bjTogglePanel()">Pedido / lead</button></div></div>
             <div class="banda-t" onclick="bjToggleBanda()"><span class="fl" id="banda-f">${bjBandaAbierta ? '▾' : '▸'}</span><span id="banda-r"></span></div>
             <div class="banda ${bjBandaAbierta ? '' : 'cerrada'}" id="banda"></div>
             <div class="msgs" id="msgs">${bjHtmlMensajes(c)}</div>${entrada}`;
