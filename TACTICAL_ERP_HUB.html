@@ -6169,7 +6169,7 @@
   .ch .acc{display:flex; gap:6px; align-items:center}
   .bt{border:none; border-radius:18px; padding:7px 13px; font-size:.82rem; cursor:pointer; font-weight:600}
   .bt.v{background:var(--wa-green); color:#fff} .bt.g{background:#e9edef; color:#3b4a54} .bt.r{background:var(--red); color:#fff}
-  .volver{display:none; font-size:1.3rem; cursor:pointer; color:#54656f; padding-right:4px}
+  .volver{display:none; cursor:pointer; color:#54656f; padding-right:4px; line-height:0}
   .banda{background:#fff; font-size:.8rem; padding:6px 14px; display:flex; gap:14px; flex-wrap:wrap; border-bottom:1px solid var(--wa-line); color:#3b4a54}
   .banda .v{color:#1fa855; font-weight:600} .banda .bot{font-weight:600}
   .msgs{flex:1; overflow-y:auto; padding:14px 8% 10px; display:flex; flex-direction:column; gap:3px;
@@ -6188,25 +6188,26 @@
   .nota-i{align-self:center; background:#fff8c5; border:1px dashed #d6a800; color:#5c4a00; font-size:.82rem; padding:6px 11px; border-radius:7px; margin:6px 0; max-width:75%}
   .nota-i b{display:block; font-size:.7rem; text-transform:uppercase; letter-spacing:.4px}
   /* ===== barra de escribir ===== */
-  .ent{background:var(--wa-bg); padding:8px 12px; display:flex; align-items:flex-end; gap:8px; position:relative}
-  .ent .ico{color:#54656f; font-size:1.25rem; padding:8px 4px}
-  .ent textarea{flex:1; border:none; border-radius:8px; padding:10px 12px; font:inherit; min-height:42px; max-height:110px; resize:none; background:#fff}
-  .ent .env{background:var(--wa-green); color:#fff; border:none; width:42px; height:42px; border-radius:50%; font-size:1.1rem; cursor:pointer}
+  .ent{background:var(--wa-chat); padding:6px 8px 8px; display:flex; align-items:flex-end; gap:6px; position:relative}
+  .ent .caja{flex:1; min-width:0; display:flex; align-items:flex-end; background:#fff; border-radius:24px; padding:0 8px 0 4px; box-shadow:0 1px .5px rgba(11,20,26,.13)}
+  .ent .ico{color:#54656f; padding:9px 7px; display:flex; align-items:center; cursor:pointer}
+  .ent textarea{box-sizing:border-box; flex:1; min-width:0; border:none; outline:none; border-radius:24px; padding:11px 8px 11px 12px; font:inherit; min-height:44px; max-height:110px; resize:none; background:transparent}
+  .ent .env{background:var(--wa-green); color:#fff; border:none; width:46px; height:46px; flex:0 0 46px; border-radius:50%; cursor:pointer; display:flex; align-items:center; justify-content:center; box-shadow:0 1px 2px rgba(11,20,26,.25)}
   /* Notas de voz (Conde 2026-12-14): el 🎤 graba; mientras graba, la barra de escribir se cambia por contador + cancelar + enviar */
-  .ent .gbar{display:none; flex:1; align-items:center; gap:10px; background:#fff; border-radius:21px; padding:0 4px 0 14px; min-height:42px}
+  .ent .gbar{display:none; flex:1; align-items:center; gap:10px; background:transparent; min-height:46px}
   .ent.grabando > :not(.gbar){display:none}
   .ent.grabando .gbar{display:flex}
-  .gbar .punto{color:#d93025; animation:parp 1s infinite}
+  .gbar .punto{color:#d93025; animation:parp 1s infinite; font-size:.8rem}
   @keyframes parp{50%{opacity:.2}}
   .gbar .gt{flex:1; font-weight:600; color:#3b4a54}
-  .gbar .gx{cursor:pointer; font-size:1.25rem; padding:6px 8px}
+  .gbar .gx{cursor:pointer; color:#54656f; padding:6px 10px; display:flex; align-items:center}
   .m .aud{min-width:230px; font-size:.82rem}
   .m audio{width:100%; max-width:250px; height:38px; display:block; margin-top:3px}
   .ent.bloq textarea{background:#f5f6f6}
   .ent.bloq .env{background:#c5ccd1}
   .bloqueo{background:#fff; border-top:1px solid var(--wa-line); padding:10px 14px; display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; font-size:.85rem; color:#3b4a54}
   .devm{display:none}
-  .modo{display:flex; gap:4px; padding:0 12px 6px; background:var(--wa-bg); font-size:.76rem}
+  .modo{display:flex; gap:4px; padding:0 12px 6px; background:var(--wa-chat); font-size:.76rem}
   .modo span{padding:2px 10px; border-radius:11px; cursor:pointer; color:#54656f}
   .modo span.on{background:#fff; color:var(--wa-text); font-weight:600}
   .modo span.n.on{background:#fff8c5}
@@ -6256,7 +6257,7 @@
     .panel{position:absolute; inset:0; z-index:10; display:none}
     .app.panel-on .panel{display:block}
     .acc .bt.g{display:none}
-    .devm{display:flex; gap:8px; padding:6px 12px 2px; background:var(--wa-bg)}
+    .devm{display:flex; gap:8px; padding:6px 12px 2px; background:var(--wa-chat)}
     .devm .bt{flex:1; padding:8px 6px; font-size:.84rem}
     /* tamaños parecidos a WhatsApp en el celular */
     .m{font-size:1rem; line-height:1.35; padding:7px 9px 4px 10px}
@@ -6488,17 +6489,18 @@
           const devM = tomado ? '<div class="devm"><button class="bt g" onclick="bjDevolver()">🤖 Devolver al bot</button><button class="bt g" onclick="bjResolver()">✓ Resuelto</button>' + (bjEsAdmin() ? '<button class="bt g" onclick="bjProbarAudios()" title="Manda 6 versiones de un audio de prueba a este chat para ver cuál acepta WhatsApp">🧪 Audios</button>' : '') + '</div>' : '';
           if(vencida) entrada = `${devM}<div class="bloqueo"><span>⏱ Pasaron más de 24 h desde el último mensaje del cliente. WhatsApp solo permite enviarle una <b>plantilla aprobada</b>.</span>${tomado ? '<button class="bt v" onclick="bjAbrirPlantillas()">Enviar plantilla</button>' : '<button class="bt v" onclick="bjTomar()">Tomar este chat</button>'}</div>`;
           else if(tomado) entrada = `${devM}<div class="modo"><span class="${bjModo === 'resp' ? 'on' : ''}" onclick="bjModo='resp';bjPintarChat()">Responder al cliente</span><span class="n ${bjModo === 'nota' ? 'on' : ''}" onclick="bjModo='nota';bjPintarChat()">Nota interna</span><span class="ayuda-r" id="estado-env"></span><span class="ayuda-r" onclick="bjAbrirEditorRapidas()">✎ Respuestas rápidas</span></div>
-            <div class="ent"><div class="rapidas" id="rap"></div><span class="ico" title="Adjuntar foto o documento" onclick="bjQ('arch').click()">📎</span><input type="file" id="arch" style="display:none" accept="image/jpeg,image/png,image/webp,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt" onchange="bjArchivoElegido(this)"><textarea id="txt" rows="1" placeholder="${bjModo === 'nota' ? 'Nota interna (el cliente no la ve)' : 'Escribe un mensaje o / para respuestas rápidas'}" oninput="bjRap()" onkeydown="if(event.key==='Enter'&&!event.shiftKey&&window.innerWidth>900){event.preventDefault();bjEnviar();}"></textarea>${bjModo === 'nota' ? '' : '<span class="ico" title="Grabar nota de voz" onclick="bjGrabIniciar()">🎤</span>'}<button class="env" onclick="bjEnviar()">➤</button><div class="gbar"><span class="punto">●</span><span class="gt" id="gt">0:00</span><span class="gx" title="Cancelar y descartar" onclick="bjGrabCancelar()">🗑</span><button class="env" title="Enviar nota de voz" onclick="bjGrabEnviar()">➤</button></div></div>`;
+            <div class="ent"><div class="rapidas" id="rap"></div><div class="caja"><textarea id="txt" rows="1" placeholder="${bjModo === 'nota' ? 'Nota interna (el cliente no la ve)' : 'Mensaje'}" oninput="bjRap();bjIconoEnv()" onkeydown="if(event.key==='Enter'&&!event.shiftKey&&window.innerWidth>900){event.preventDefault();bjEnvOMic();}"></textarea><span class="ico" title="Adjuntar" onclick="bjQ('arch').click()">${BJ_SVG.clip}</span><input type="file" id="arch" style="display:none" accept="image/jpeg,image/png,image/webp,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt" onchange="bjArchivoElegido(this)">${bjModo === 'nota' ? '' : '<span class="ico" title="Cámara" onclick="bjQ(\'cam\').click()">' + BJ_SVG.cam + '</span><input type="file" id="cam" style="display:none" accept="image/*" capture="environment" onchange="bjArchivoElegido(this)">'}</div><button class="env" id="envb" onclick="bjEnvOMic()">${BJ_SVG.mic}</button><div class="gbar"><span class="gx" title="Cancelar y descartar" onclick="bjGrabCancelar()">${BJ_SVG.basura}</span><span class="punto">●</span><span class="gt" id="gt">0:00</span><button class="env" title="Enviar nota de voz" onclick="bjGrabEnviar()">${BJ_SVG.send}</button></div></div>`;
           else if(c.estado === 'posiblebot') entrada = `<div class="bloqueo"><span>🤖 <b>Posible bot o IA.</b> El bot dejó de contestar para no gastar tokens. Si en realidad es una persona, confírmalo y el bot vuelve a atenderla.</span><button class="bt v" onclick="bjNoEsBot()">No es un bot</button><button class="bt g" onclick="bjTomar()">Tomar este chat</button></div>`;
           else entrada = `<div class="bloqueo"><span>${c.estado === 'bot' ? '🤖 El bot atiende este chat.' : '🔔 Este chat necesita a una persona.'} Para escribirle tú, toma el chat: el bot se pausa solo.</span>${c.estado === 'bot' ? '<button class="bt g" onclick="bjEsBot()" title="Si quien escribe es otro bot, una IA o una respuesta automática">🤖 Es un bot/IA</button>' : ''}<button class="bt v" onclick="bjTomar()">Tomar este chat</button></div>`;
           h.innerHTML = `
-            <div class="ch"><span class="volver" onclick="bjCerrar()">←</span><div class="av" style="background:${bjColor(c)}">${bjEsc(bjIni(c))}</div>
+            <div class="ch"><span class="volver" onclick="bjCerrar()">${BJ_SVG.atras}</span><div class="av" style="background:${bjColor(c)}">${bjEsc(bjIni(c))}</div>
               <div class="info" onclick="bjTogglePanel()"><b>${bjEsc(bjNombreChat(c))}</b><small>${bjEsc(bjIdTexto(c))} · toca para ver datos del pedido</small></div>
               <div class="acc">${tomado ? '<button class="bt g" onclick="bjDevolver()">Devolver al bot</button><button class="bt g" onclick="bjResolver()">✓ Resuelto</button>' : ''}<button class="bt g" onclick="bjAbrirEtiquetas()">🏷 Etiquetas</button>${bjEsAdmin() ? '<button class="bt g" onclick="bjReiniciarMemoria()" title="Borra lo que el bot recuerda de este cliente (para pruebas). El chat visible no se borra.">↺ Reiniciar bot</button>' : ''}<button class="bt g" onclick="bjTogglePanel()">Pedido / lead</button></div></div>
             <div class="banda" id="banda"></div>
             <div class="msgs" id="msgs">${bjHtmlMensajes(c)}</div>${entrada}`;
           if(bjQ('txt')) bjQ('txt').value = borrador;
           bjGrabPintar();   // si se estaba grabando una nota de voz, la barra de grabación sigue visible tras repintar el chat
+          bjIconoEnv();
           bjActualizarBanda(c);
           const m = bjQ('msgs'); m.scrollTop = m.scrollHeight;
           bjCargarImagenes();
@@ -6632,7 +6634,7 @@
           const t = bjQ('txt'); const texto = t ? t.value.trim() : ''; if(!texto) return;
           const ok = await bjAccion(bjModo === 'nota' ? 'nota' : 'enviar', {texto});
           if(!ok) return;
-          t.value = ''; await bjRecargarTodo();
+          t.value = ''; bjIconoEnv(); await bjRecargarTodo();
           const nt = bjQ('txt'); if(nt) nt.focus();
         }
         // ---------- Etiquetas personalizadas ----------
@@ -6706,6 +6708,26 @@
         // ---------- Notas de voz (Conde 2026-12-14) ----------
         // El cliente recibe el AUDIO (una nota de voz de WhatsApp), no texto. El navegador graba (webm/opus en Chrome y Android, mp4 en
         // Safari) y el servidor del bot lo convierte a ogg/opus, que es lo que WhatsApp muestra como nota de voz. Máximo 5 minutos.
+        // Iconos con el mismo dibujo que usa WhatsApp (Conde 2026-12-14: "que no haya curva de aprendizaje").
+        const BJ_SVG = {
+          clip: '<svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M16.5 6v11.5c0 2.21-1.79 4-4 4s-4-1.79-4-4V5a2.5 2.5 0 0 1 5 0v10.5c0 .55-.45 1-1 1s-1-.45-1-1V6H10v9.5a2.5 2.5 0 0 0 5 0V5c0-2.21-1.79-4-4-4S7 2.79 7 5v12.5c0 3.04 2.46 5.5 5.5 5.5s5.5-2.46 5.5-5.5V6h-1.5z"/></svg>',
+          cam: '<svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M12 9a3.2 3.2 0 1 0 0 6.4A3.2 3.2 0 0 0 12 9z"/><path fill="currentColor" d="M9 2 7.17 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2h-3.17L15 2H9zm3 15c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5z"/></svg>',
+          mic: '<svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M12 14c1.66 0 2.99-1.34 2.99-3L15 5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z"/></svg>',
+          send: '<svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M2.01 21 23 12 2.01 3 2 10l15 2-15 2z"/></svg>',
+          basura: '<svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>',
+          atras: '<svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></svg>'
+        };
+        // Como en WhatsApp: un solo botón verde redondo -- micrófono cuando no hay texto, flecha de enviar cuando sí lo hay.
+        function bjIconoEnv(){
+          const b = bjQ('envb'), t = bjQ('txt'); if(!b || !t) return;
+          const hayTexto = t.value.trim().length > 0 || bjModo === 'nota';
+          b.innerHTML = hayTexto ? BJ_SVG.send : BJ_SVG.mic;
+          b.title = hayTexto ? 'Enviar' : 'Grabar nota de voz';
+        }
+        function bjEnvOMic(){
+          const t = bjQ('txt'); if(!t) return;
+          if(t.value.trim() || bjModo === 'nota') bjEnviar(); else bjGrabIniciar();
+        }
         let bjGrab = null;
         function bjGrabMime(){
           for(const m of ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4', 'audio/webm']) if(MediaRecorder.isTypeSupported(m)) return m;
