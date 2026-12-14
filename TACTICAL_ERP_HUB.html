@@ -566,11 +566,11 @@
         }
         /* Conde 2026-12-12: en el celular, con una conversación abierta, el botón rojo del Hub (abajo a la derecha) tapaba el
            botón de enviar ➤ y el morado del asistente (abajo a la izquierda) tapaba el 📎. En la Bandeja ya hay "Volver al Hub
-           Principal" arriba y la flecha ← de la conversación, así que ambos flotantes se ocultan solo mientras hay un chat abierto. */
+           Principal" arriba y la flecha ← de la conversación, así que ambos flotantes se ocultan en TODA la Bandeja en celular (2026-12-14: en la lista tapaban filas y contadores). */
         @media (max-width: 900px) {
-            body.bj-chat-abierto:has(#view-bandeja.active-view) #tactical-quicknav,
-            body.bj-chat-abierto:has(#view-bandeja.active-view) #tactical-bot-btn,
-            body.bj-chat-abierto:has(#view-bandeja.active-view) #tactical-bot-panel { display: none !important; }
+            body:has(#view-bandeja.active-view) #tactical-quicknav,
+            body:has(#view-bandeja.active-view) #tactical-bot-btn,
+            body:has(#view-bandeja.active-view) #tactical-bot-panel { display: none !important; }
         }
         /* MÓVIL */
         @media (max-width: 768px) {
