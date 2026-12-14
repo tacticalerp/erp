@@ -2807,7 +2807,7 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <!-- Conde 2026-09-16: "convertir esos informes en graficos" (Tendencia Histórica en Reportes) -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
-    <script src="tactical-supabase.js?v=20261212c"></script>
+    <script src="tactical-supabase.js?v=20261214a"></script>
     <script src="tactical-bot.js?v=20260904a"></script>
     <script src="precios_tactical.js?v=20261212b"></script>
 <script src="tactical-avanzado.js?v=20261211a"></script>
@@ -6214,6 +6214,7 @@
   .ent.bloq .env{background:#c5ccd1}
   .bloqueo{background:#fff; border-top:1px solid var(--wa-line); padding:10px 14px; display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; font-size:.85rem; color:#3b4a54}
   .devm{display:none}
+  .herr{display:none}
   .banda-t{display:none}
   .opc-t{display:flex; align-items:center; gap:6px; padding:0 12px; background:var(--wa-chat); font-size:.78rem; color:#54656f}
   .opc-t .fl,.opc-t .lbl{display:none}
@@ -6272,6 +6273,11 @@
     .banda-t .fl{font-size:1.7rem; line-height:1; color:#54656f; width:26px; text-align:center} .banda-t .mas{color:var(--wa-sub)}
     .rapidas{left:8px; right:8px; bottom:60px}
     .banda.cerrada{display:none}
+    .ent .caja .ico{display:none}
+    .ent .caja{padding:0 6px 0 4px}
+    .herr{display:flex; gap:8px; padding:6px 12px 2px; background:var(--wa-chat)}
+    .herr button{flex:1; display:flex; flex-direction:column; align-items:center; gap:2px; border:none; background:#fff; color:#54656f; border-radius:10px; padding:8px 4px; font:inherit; font-size:.76rem; box-shadow:0 1px .5px rgba(11,20,26,.13); cursor:pointer}
+    .herr button svg{width:26px; height:26px}
     .opc-t{padding:5px 14px; cursor:pointer; border-top:1px solid var(--wa-line)} .opc-t .fl,.opc-t .lbl{display:inline; font-weight:600} .opc-t{padding:6px 14px; min-height:40px; font-size:.9rem} .opc-t .fl{font-size:1.7rem; line-height:1; width:26px; text-align:center}
     .opc.cerrada{display:none}
     .devm{display:flex; gap:8px; padding:6px 12px 2px; background:var(--wa-chat)}
@@ -6522,7 +6528,7 @@
           // Celular: el encabezado oculta sus botones (poco espacio), así que "Devolver al bot" y "Resuelto" van en una fila propia sobre la caja de escribir.
           const devM = tomado ? '<div class="devm"><button class="bt g" onclick="bjDevolver()">🤖 Devolver al bot</button><button class="bt g" onclick="bjResolver()">✓ Resuelto</button>' + '</div>' : '';
           if(vencida) entrada = `${tomado ? `<div class="opc-t" onclick="bjToggleOpc()"><span class="fl">${bjOpcAbierta ? '▾' : '▴'}</span><span class="lbl">Opciones del chat</span></div><div class="opc ${bjOpcAbierta ? '' : 'cerrada'}" id="opc">${devM}</div>` : ''}<div class="bloqueo"><span>⏱ Pasaron más de 24 h desde el último mensaje del cliente. WhatsApp solo permite enviarle una <b>plantilla aprobada</b>.</span>${tomado ? '<button class="bt v" onclick="bjAbrirPlantillas()">Enviar plantilla</button>' : '<button class="bt v" onclick="bjTomar()">Tomar este chat</button>'}</div>`;
-          else if(tomado) entrada = `<div class="opc-t" onclick="bjToggleOpc()"><span class="fl">${bjOpcAbierta ? '▾' : '▴'}</span><span class="lbl">${bjModo === 'nota' ? '📝 Nota interna' : 'Opciones del chat'}</span><span class="ayuda-r" id="estado-env"></span></div><div class="opc ${bjOpcAbierta ? '' : 'cerrada'}" id="opc">${devM}<div class="modo"><span class="${bjModo === 'resp' ? 'on' : ''}" onclick="bjModo='resp';bjPintarChat()">Responder al cliente</span><span class="n ${bjModo === 'nota' ? 'on' : ''}" onclick="bjModo='nota';bjPintarChat()">Nota interna</span><span class="ayuda-r" onclick="bjAbrirEditorRapidas()">✎ Respuestas rápidas</span></div></div>
+          else if(tomado) entrada = `<div class="opc-t" onclick="bjToggleOpc()"><span class="fl">${bjOpcAbierta ? '▾' : '▴'}</span><span class="lbl">${bjModo === 'nota' ? '📝 Nota interna' : 'Opciones del chat'}</span><span class="ayuda-r" id="estado-env"></span></div><div class="opc ${bjOpcAbierta ? '' : 'cerrada'}" id="opc"><div class="herr"><button onclick="bjQ('arch').click()">${BJ_SVG.clip}<span>Adjuntar</span></button>${bjModo === 'nota' ? '' : '<button onclick="bjRapAbrir()">' + BJ_SVG.rayo + '<span>Respuestas</span></button><button onclick="bjQ(\'cam\').click()">' + BJ_SVG.cam + '<span>Cámara</span></button>'}</div>${devM}<div class="modo"><span class="${bjModo === 'resp' ? 'on' : ''}" onclick="bjModo='resp';bjPintarChat()">Responder al cliente</span><span class="n ${bjModo === 'nota' ? 'on' : ''}" onclick="bjModo='nota';bjPintarChat()">Nota interna</span><span class="ayuda-r" onclick="bjAbrirEditorRapidas()">✎ Respuestas rápidas</span></div></div>
             <div class="ent"><div class="rapidas" id="rap"></div><div class="caja"><textarea id="txt" rows="1" placeholder="${bjModo === 'nota' ? 'Nota interna (el cliente no la ve)' : 'Mensaje'}" oninput="bjRap();bjIconoEnv()" onkeydown="if(event.key==='Enter'&&!event.shiftKey&&window.innerWidth>900){event.preventDefault();bjEnvOMic();}"></textarea><span class="ico" title="Adjuntar" onclick="bjQ('arch').click()">${BJ_SVG.clip}</span>${bjModo === 'nota' ? '' : '<span class="ico" title="Respuestas rápidas" onclick="bjRapAbrir()">' + BJ_SVG.rayo + '</span>'}<input type="file" id="arch" style="display:none" accept="image/jpeg,image/png,image/webp,video/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt" onchange="bjArchivoElegido(this)">${bjModo === 'nota' ? '' : '<span class="ico" title="Cámara" onclick="bjQ(\'cam\').click()">' + BJ_SVG.cam + '</span><input type="file" id="cam" style="display:none" accept="image/*,video/*" capture="environment" onchange="bjArchivoElegido(this)">'}</div><div class="gbar"><span class="punto">●</span><span class="gt" id="gt">0:00</span><span class="gdes" id="gdes">‹ Desliza para cancelar</span></div><button class="env" id="envb" onclick="bjEnvOMic()" onpointerdown="bjMicDown(event)" onpointermove="bjMicMove(event)" onpointerup="bjMicUp(event)" onpointercancel="bjMicCancelar()" oncontextmenu="return false">${BJ_SVG.mic}</button></div>`;
           else if(c.estado === 'posiblebot') entrada = `<div class="bloqueo"><span>🤖 <b>Posible bot o IA.</b> El bot dejó de contestar para no gastar tokens. Si en realidad es una persona, confírmalo y el bot vuelve a atenderla.</span><button class="bt v" onclick="bjNoEsBot()">No es un bot</button><button class="bt g" onclick="bjTomar()">Tomar este chat</button></div>`;
           else entrada = `<div class="bloqueo"><span>${c.estado === 'bot' ? '🤖 El bot atiende este chat.' : '🔔 Este chat necesita a una persona.'} Para escribirle tú, toma el chat: el bot se pausa solo.</span>${c.estado === 'bot' ? '<button class="bt g" onclick="bjEsBot()" title="Si quien escribe es otro bot, una IA o una respuesta automática">🤖 Es un bot/IA</button>' : ''}<button class="bt v" onclick="bjTomar()">Tomar este chat</button></div>`;
