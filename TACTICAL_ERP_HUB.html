@@ -6212,6 +6212,9 @@
   .ent.bloq .env{background:#c5ccd1}
   .bloqueo{background:#fff; border-top:1px solid var(--wa-line); padding:10px 14px; display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; font-size:.85rem; color:#3b4a54}
   .devm{display:none}
+  .banda-t{display:none}
+  .opc-t{display:flex; align-items:center; gap:6px; padding:0 12px; background:var(--wa-chat); font-size:.78rem; color:#54656f}
+  .opc-t .fl,.opc-t .lbl{display:none}
   .modo{display:flex; gap:4px; padding:0 12px 6px; background:var(--wa-chat); font-size:.76rem}
   .modo span{padding:2px 10px; border-radius:11px; cursor:pointer; color:#54656f}
   .modo span.on{background:#fff; color:var(--wa-text); font-weight:600}
@@ -6262,6 +6265,11 @@
     .panel{position:absolute; inset:0; z-index:10; display:none}
     .app.panel-on .panel{display:block}
     .acc .bt.g{display:none}
+    .banda-t{display:flex; align-items:center; gap:8px; background:#fff; border-bottom:1px solid var(--wa-line); padding:5px 14px; font-size:.8rem; color:#3b4a54; cursor:pointer}
+    .banda-t .fl{font-size:1rem; color:#54656f; width:14px} .banda-t .mas{color:var(--wa-sub)}
+    .banda.cerrada{display:none}
+    .opc-t{padding:5px 14px; cursor:pointer; border-top:1px solid var(--wa-line)} .opc-t .fl,.opc-t .lbl{display:inline; font-weight:600} .opc-t .fl{font-size:1rem; width:14px}
+    .opc.cerrada{display:none}
     .devm{display:flex; gap:8px; padding:6px 12px 2px; background:var(--wa-chat)}
     .devm .bt{flex:1; padding:8px 6px; font-size:.84rem}
     /* tamaños parecidos a WhatsApp en el celular */
@@ -6449,6 +6457,20 @@
           bjPintarLista(); bjPintarChat(); bjPintarPanel();
         }
         function bjCerrar(){ if(bjGrab) bjGrabCancelar(); bjSel = null; bjPanel = false; const a = bjQ('app'); a.classList.remove('ver-chat'); a.classList.remove('panel-on'); document.body.classList.remove('bj-chat-abierto'); bjQ('chat').innerHTML = '<div class="vacio">Elige un chat de la lista</div>'; bjPintarLista(); }
+        // Celular: lo que ocupa mucho espacio (resumen del cliente, reloj, botones) va plegado y se abre con una flecha; se recuerda la elección.
+        let bjBandaAbierta = false, bjOpcAbierta = false;
+        try { bjBandaAbierta = localStorage.getItem('bj_banda_abierta') === '1'; bjOpcAbierta = localStorage.getItem('bj_opc_abierta') === '1'; } catch(e){}
+        function bjToggleBanda(){
+          bjBandaAbierta = !bjBandaAbierta; try { localStorage.setItem('bj_banda_abierta', bjBandaAbierta ? '1' : '0'); } catch(e){}
+          const b = bjQ('banda'); if(b) b.classList.toggle('cerrada', !bjBandaAbierta);
+          const f = bjQ('banda-f'); if(f) f.textContent = bjBandaAbierta ? '▾' : '▸';
+          const c = bjChats.find(x => x.phone === bjSel); if(c) bjActualizarBanda(c);
+        }
+        function bjToggleOpc(){
+          bjOpcAbierta = !bjOpcAbierta; try { localStorage.setItem('bj_opc_abierta', bjOpcAbierta ? '1' : '0'); } catch(e){}
+          const o = bjQ('opc'); if(o) o.classList.toggle('cerrada', !bjOpcAbierta);
+          const f = bjRoot.querySelector('.opc-t .fl'); if(f) f.textContent = bjOpcAbierta ? '▾' : '▴';
+        }
         function bjTogglePanel(){ bjPanel = !bjPanel; bjQ('app').classList.toggle('panel-on', bjPanel); bjRefrescarDatos(); }
         async function bjRefrescarDatos(){ if(!bjSel) return; try { bjDatos = await bjApi(`/api/conversaciones/${bjSel}/datos`); } catch(e){} bjPintarPanel(); }
 
@@ -6492,9 +6514,9 @@
           const vencida = bjRest(c) <= 0;
           let entrada;
           // Celular: el encabezado oculta sus botones (poco espacio), así que "Devolver al bot" y "Resuelto" van en una fila propia sobre la caja de escribir.
-          const devM = tomado ? '<div class="devm"><button class="bt g" onclick="bjDevolver()">🤖 Devolver al bot</button><button class="bt g" onclick="bjResolver()">✓ Resuelto</button>' + (bjEsAdmin() ? '<button class="bt g" onclick="bjProbarAudios()" title="Manda 6 versiones de un audio de prueba a este chat para ver cuál acepta WhatsApp">🧪 Audios</button>' : '') + '</div>' : '';
-          if(vencida) entrada = `${devM}<div class="bloqueo"><span>⏱ Pasaron más de 24 h desde el último mensaje del cliente. WhatsApp solo permite enviarle una <b>plantilla aprobada</b>.</span>${tomado ? '<button class="bt v" onclick="bjAbrirPlantillas()">Enviar plantilla</button>' : '<button class="bt v" onclick="bjTomar()">Tomar este chat</button>'}</div>`;
-          else if(tomado) entrada = `${devM}<div class="modo"><span class="${bjModo === 'resp' ? 'on' : ''}" onclick="bjModo='resp';bjPintarChat()">Responder al cliente</span><span class="n ${bjModo === 'nota' ? 'on' : ''}" onclick="bjModo='nota';bjPintarChat()">Nota interna</span><span class="ayuda-r" id="estado-env"></span><span class="ayuda-r" onclick="bjAbrirEditorRapidas()">✎ Respuestas rápidas</span></div>
+          const devM = tomado ? '<div class="devm"><button class="bt g" onclick="bjDevolver()">🤖 Devolver al bot</button><button class="bt g" onclick="bjResolver()">✓ Resuelto</button>' + '</div>' : '';
+          if(vencida) entrada = `${tomado ? `<div class="opc-t" onclick="bjToggleOpc()"><span class="fl">${bjOpcAbierta ? '▾' : '▴'}</span><span class="lbl">Opciones del chat</span></div><div class="opc ${bjOpcAbierta ? '' : 'cerrada'}" id="opc">${devM}</div>` : ''}<div class="bloqueo"><span>⏱ Pasaron más de 24 h desde el último mensaje del cliente. WhatsApp solo permite enviarle una <b>plantilla aprobada</b>.</span>${tomado ? '<button class="bt v" onclick="bjAbrirPlantillas()">Enviar plantilla</button>' : '<button class="bt v" onclick="bjTomar()">Tomar este chat</button>'}</div>`;
+          else if(tomado) entrada = `<div class="opc-t" onclick="bjToggleOpc()"><span class="fl">${bjOpcAbierta ? '▾' : '▴'}</span><span class="lbl">${bjModo === 'nota' ? '📝 Nota interna' : 'Opciones del chat'}</span><span class="ayuda-r" id="estado-env"></span></div><div class="opc ${bjOpcAbierta ? '' : 'cerrada'}" id="opc">${devM}<div class="modo"><span class="${bjModo === 'resp' ? 'on' : ''}" onclick="bjModo='resp';bjPintarChat()">Responder al cliente</span><span class="n ${bjModo === 'nota' ? 'on' : ''}" onclick="bjModo='nota';bjPintarChat()">Nota interna</span><span class="ayuda-r" onclick="bjAbrirEditorRapidas()">✎ Respuestas rápidas</span></div></div>
             <div class="ent"><div class="rapidas" id="rap"></div><div class="caja"><textarea id="txt" rows="1" placeholder="${bjModo === 'nota' ? 'Nota interna (el cliente no la ve)' : 'Mensaje'}" oninput="bjRap();bjIconoEnv()" onkeydown="if(event.key==='Enter'&&!event.shiftKey&&window.innerWidth>900){event.preventDefault();bjEnvOMic();}"></textarea><span class="ico" title="Adjuntar" onclick="bjQ('arch').click()">${BJ_SVG.clip}</span><input type="file" id="arch" style="display:none" accept="image/jpeg,image/png,image/webp,video/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt" onchange="bjArchivoElegido(this)">${bjModo === 'nota' ? '' : '<span class="ico" title="Cámara" onclick="bjQ(\'cam\').click()">' + BJ_SVG.cam + '</span><input type="file" id="cam" style="display:none" accept="image/*,video/*" capture="environment" onchange="bjArchivoElegido(this)">'}</div><div class="gbar"><span class="punto">●</span><span class="gt" id="gt">0:00</span><span class="gdes" id="gdes">‹ Desliza para cancelar</span></div><button class="env" id="envb" onclick="bjEnvOMic()" onpointerdown="bjMicDown(event)" onpointermove="bjMicMove(event)" onpointerup="bjMicUp(event)" onpointercancel="bjMicCancelar()" oncontextmenu="return false">${BJ_SVG.mic}</button></div>`;
           else if(c.estado === 'posiblebot') entrada = `<div class="bloqueo"><span>🤖 <b>Posible bot o IA.</b> El bot dejó de contestar para no gastar tokens. Si en realidad es una persona, confírmalo y el bot vuelve a atenderla.</span><button class="bt v" onclick="bjNoEsBot()">No es un bot</button><button class="bt g" onclick="bjTomar()">Tomar este chat</button></div>`;
           else entrada = `<div class="bloqueo"><span>${c.estado === 'bot' ? '🤖 El bot atiende este chat.' : '🔔 Este chat necesita a una persona.'} Para escribirle tú, toma el chat: el bot se pausa solo.</span>${c.estado === 'bot' ? '<button class="bt g" onclick="bjEsBot()" title="Si quien escribe es otro bot, una IA o una respuesta automática">🤖 Es un bot/IA</button>' : ''}<button class="bt v" onclick="bjTomar()">Tomar este chat</button></div>`;
@@ -6502,7 +6524,8 @@
             <div class="ch"><span class="volver" onclick="bjCerrar()">${BJ_SVG.atras}</span><div class="av" style="background:${bjColor(c)}">${bjEsc(bjIni(c))}</div>
               <div class="info" onclick="bjTogglePanel()"><b>${bjEsc(bjNombreChat(c))}</b><small>${bjEsc(bjIdTexto(c))} · toca para ver datos del pedido</small></div>
               <div class="acc">${tomado ? '<button class="bt g" onclick="bjDevolver()">Devolver al bot</button><button class="bt g" onclick="bjResolver()">✓ Resuelto</button>' : ''}<button class="bt g" onclick="bjAbrirEtiquetas()">🏷 Etiquetas</button>${bjEsAdmin() ? '<button class="bt g" onclick="bjReiniciarMemoria()" title="Borra lo que el bot recuerda de este cliente (para pruebas). El chat visible no se borra.">↺ Reiniciar bot</button>' : ''}<button class="bt g" onclick="bjTogglePanel()">Pedido / lead</button></div></div>
-            <div class="banda" id="banda"></div>
+            <div class="banda-t" onclick="bjToggleBanda()"><span class="fl" id="banda-f">${bjBandaAbierta ? '▾' : '▸'}</span><span id="banda-r"></span></div>
+            <div class="banda ${bjBandaAbierta ? '' : 'cerrada'}" id="banda"></div>
             <div class="msgs" id="msgs">${bjHtmlMensajes(c)}</div>${entrada}`;
           if(bjQ('txt')) bjQ('txt').value = borrador;
           bjGrabPintar();   // si se estaba grabando una nota de voz, la barra de grabación sigue visible tras repintar el chat
@@ -6514,6 +6537,7 @@
         function bjActualizarBanda(c){
           const b = bjQ('banda'); if(!b) return;
           const r = bjFmtRest(c), tomado = c.estado === 'conasesor';
+          const br = bjQ('banda-r'); if(br) br.innerHTML = `⏱ <span class="cuenta ${r.cls}">${r.txt}</span> · ${tomado ? '🔇 Bot en pausa' : '🤖 Bot activo'} <span class="mas">${bjBandaAbierta ? '' : '· ver detalle'}</span>`;
           b.innerHTML = `<span>${bjEsc(c.motivo || 'Sin pendientes')}</span><span>⏱ <span class="cuenta ${r.cls}">${r.txt}</span></span><span class="bot">${tomado ? '🔇 Bot en pausa · lo atiende ' + bjEsc(c.asignadoA || '—') : '🤖 Bot activo'}</span>${bjChipsEtq(c) ? `<span>${bjChipsEtq(c).replace(/class="e"/g, 'class="chipE"')}</span>` : ''}`;
         }
         async function bjNuevosMensajes(){
