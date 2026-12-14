@@ -291,7 +291,9 @@ async function tacticalLogin(email, password){
 }
 
 async function tacticalLogout(){
-  await tacticalSupabase.auth.signOut();
+  // scope 'local': cierra SOLO este equipo. Por defecto supabase-js usa 'global' y cerraba la sesión de TODOS los equipos del mismo usuario
+  // (Conde 2026-12-14: entrar desde 2 PC con el mismo usuario).
+  await tacticalSupabase.auth.signOut({ scope: 'local' });
   location.reload();
 }
 
