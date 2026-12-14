@@ -6221,6 +6221,7 @@
   .modo span.n.on{background:#fff8c5}
   .rapidas{position:absolute; bottom:56px; left:56px; right:60px; background:#fff; border-radius:10px; box-shadow:0 4px 18px rgba(0,0,0,.2); overflow:hidden; z-index:5; display:none}
   .rapidas.on{display:block}
+  .rapidas{max-height:50vh; overflow-y:auto}
   .rapidas div{padding:9px 14px; font-size:.86rem; cursor:pointer; border-bottom:1px solid var(--wa-line)}
   .rapidas div:hover{background:var(--wa-bg)} .rapidas b{color:var(--wa-green)}
   /* ===== panel de datos ===== */
@@ -6267,6 +6268,7 @@
     .acc .bt.g{display:none}
     .banda-t{display:flex; align-items:center; gap:10px; background:#fff; border-bottom:1px solid var(--wa-line); padding:6px 14px; min-height:40px; font-size:.86rem; color:#3b4a54; cursor:pointer}
     .banda-t .fl{font-size:1.7rem; line-height:1; color:#54656f; width:26px; text-align:center} .banda-t .mas{color:var(--wa-sub)}
+    .rapidas{left:8px; right:8px; bottom:60px}
     .banda.cerrada{display:none}
     .opc-t{padding:5px 14px; cursor:pointer; border-top:1px solid var(--wa-line)} .opc-t .fl,.opc-t .lbl{display:inline; font-weight:600} .opc-t{padding:6px 14px; min-height:40px; font-size:.9rem} .opc-t .fl{font-size:1.7rem; line-height:1; width:26px; text-align:center}
     .opc.cerrada{display:none}
@@ -6517,7 +6519,7 @@
           const devM = tomado ? '<div class="devm"><button class="bt g" onclick="bjDevolver()">🤖 Devolver al bot</button><button class="bt g" onclick="bjResolver()">✓ Resuelto</button>' + '</div>' : '';
           if(vencida) entrada = `${tomado ? `<div class="opc-t" onclick="bjToggleOpc()"><span class="fl">${bjOpcAbierta ? '▾' : '▴'}</span><span class="lbl">Opciones del chat</span></div><div class="opc ${bjOpcAbierta ? '' : 'cerrada'}" id="opc">${devM}</div>` : ''}<div class="bloqueo"><span>⏱ Pasaron más de 24 h desde el último mensaje del cliente. WhatsApp solo permite enviarle una <b>plantilla aprobada</b>.</span>${tomado ? '<button class="bt v" onclick="bjAbrirPlantillas()">Enviar plantilla</button>' : '<button class="bt v" onclick="bjTomar()">Tomar este chat</button>'}</div>`;
           else if(tomado) entrada = `<div class="opc-t" onclick="bjToggleOpc()"><span class="fl">${bjOpcAbierta ? '▾' : '▴'}</span><span class="lbl">${bjModo === 'nota' ? '📝 Nota interna' : 'Opciones del chat'}</span><span class="ayuda-r" id="estado-env"></span></div><div class="opc ${bjOpcAbierta ? '' : 'cerrada'}" id="opc">${devM}<div class="modo"><span class="${bjModo === 'resp' ? 'on' : ''}" onclick="bjModo='resp';bjPintarChat()">Responder al cliente</span><span class="n ${bjModo === 'nota' ? 'on' : ''}" onclick="bjModo='nota';bjPintarChat()">Nota interna</span><span class="ayuda-r" onclick="bjAbrirEditorRapidas()">✎ Respuestas rápidas</span></div></div>
-            <div class="ent"><div class="rapidas" id="rap"></div><div class="caja"><textarea id="txt" rows="1" placeholder="${bjModo === 'nota' ? 'Nota interna (el cliente no la ve)' : 'Mensaje'}" oninput="bjRap();bjIconoEnv()" onkeydown="if(event.key==='Enter'&&!event.shiftKey&&window.innerWidth>900){event.preventDefault();bjEnvOMic();}"></textarea><span class="ico" title="Adjuntar" onclick="bjQ('arch').click()">${BJ_SVG.clip}</span><input type="file" id="arch" style="display:none" accept="image/jpeg,image/png,image/webp,video/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt" onchange="bjArchivoElegido(this)">${bjModo === 'nota' ? '' : '<span class="ico" title="Cámara" onclick="bjQ(\'cam\').click()">' + BJ_SVG.cam + '</span><input type="file" id="cam" style="display:none" accept="image/*,video/*" capture="environment" onchange="bjArchivoElegido(this)">'}</div><div class="gbar"><span class="punto">●</span><span class="gt" id="gt">0:00</span><span class="gdes" id="gdes">‹ Desliza para cancelar</span></div><button class="env" id="envb" onclick="bjEnvOMic()" onpointerdown="bjMicDown(event)" onpointermove="bjMicMove(event)" onpointerup="bjMicUp(event)" onpointercancel="bjMicCancelar()" oncontextmenu="return false">${BJ_SVG.mic}</button></div>`;
+            <div class="ent"><div class="rapidas" id="rap"></div><div class="caja"><textarea id="txt" rows="1" placeholder="${bjModo === 'nota' ? 'Nota interna (el cliente no la ve)' : 'Mensaje'}" oninput="bjRap();bjIconoEnv()" onkeydown="if(event.key==='Enter'&&!event.shiftKey&&window.innerWidth>900){event.preventDefault();bjEnvOMic();}"></textarea><span class="ico" title="Adjuntar" onclick="bjQ('arch').click()">${BJ_SVG.clip}</span>${bjModo === 'nota' ? '' : '<span class="ico" title="Respuestas rápidas" onclick="bjRapAbrir()">' + BJ_SVG.rayo + '</span>'}<input type="file" id="arch" style="display:none" accept="image/jpeg,image/png,image/webp,video/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt" onchange="bjArchivoElegido(this)">${bjModo === 'nota' ? '' : '<span class="ico" title="Cámara" onclick="bjQ(\'cam\').click()">' + BJ_SVG.cam + '</span><input type="file" id="cam" style="display:none" accept="image/*,video/*" capture="environment" onchange="bjArchivoElegido(this)">'}</div><div class="gbar"><span class="punto">●</span><span class="gt" id="gt">0:00</span><span class="gdes" id="gdes">‹ Desliza para cancelar</span></div><button class="env" id="envb" onclick="bjEnvOMic()" onpointerdown="bjMicDown(event)" onpointermove="bjMicMove(event)" onpointerup="bjMicUp(event)" onpointercancel="bjMicCancelar()" oncontextmenu="return false">${BJ_SVG.mic}</button></div>`;
           else if(c.estado === 'posiblebot') entrada = `<div class="bloqueo"><span>🤖 <b>Posible bot o IA.</b> El bot dejó de contestar para no gastar tokens. Si en realidad es una persona, confírmalo y el bot vuelve a atenderla.</span><button class="bt v" onclick="bjNoEsBot()">No es un bot</button><button class="bt g" onclick="bjTomar()">Tomar este chat</button></div>`;
           else entrada = `<div class="bloqueo"><span>${c.estado === 'bot' ? '🤖 El bot atiende este chat.' : '🔔 Este chat necesita a una persona.'} Para escribirle tú, toma el chat: el bot se pausa solo.</span>${c.estado === 'bot' ? '<button class="bt g" onclick="bjEsBot()" title="Si quien escribe es otro bot, una IA o una respuesta automática">🤖 Es un bot/IA</button>' : ''}<button class="bt v" onclick="bjTomar()">Tomar este chat</button></div>`;
           h.innerHTML = `
@@ -6643,7 +6645,14 @@
             r.classList.add('on');
           } else r.classList.remove('on');
         }
-        function bjUsarRap(k){ const x = bjRapidas.find(r => r.atajo === k); if(!x) return; bjQ('txt').value = x.texto; bjQ('rap').classList.remove('on'); bjQ('txt').focus(); }
+        // Botón ⚡ (como en WhatsApp Business): muestra todas las respuestas rápidas sin tener que escribir "/".
+        function bjRapAbrir(){
+          const r = bjQ('rap'); if(!r) return;
+          if(r.classList.contains('on')){ r.classList.remove('on'); return; }
+          r.innerHTML = bjRapidas.map(x => `<div onclick="bjUsarRap('${bjEsc(x.atajo)}')"><b>${bjEsc(x.titulo || x.atajo)}</b> <small style="color:var(--wa-sub)">/${bjEsc(x.atajo)}</small><br><small style="color:var(--wa-sub)">${bjEsc(x.texto.slice(0, 80))}…</small></div>`).join('') + '<div onclick="bjQ(\'rap\').classList.remove(\'on\');bjAbrirEditorRapidas()" style="color:var(--wa-green);font-weight:600">✎ Editar respuestas rápidas</div>';
+          r.classList.add('on');
+        }
+        function bjUsarRap(k){ const x = bjRapidas.find(r => r.atajo === k); if(!x) return; bjQ('txt').value = x.texto; bjQ('rap').classList.remove('on'); bjQ('txt').focus(); bjIconoEnv(); }
 
         async function bjAccion(ruta, cuerpo){
           try { await bjApi(`/api/conversaciones/${bjSel}/${ruta}`, {method:'POST', body: JSON.stringify(Object.assign({nombre: bjNombreUsuario()}, cuerpo || {}))}); }
@@ -6780,6 +6789,7 @@
           mic: '<svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M12 14c1.66 0 2.99-1.34 2.99-3L15 5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z"/></svg>',
           send: '<svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M2.01 21 23 12 2.01 3 2 10l15 2-15 2z"/></svg>',
           basura: '<svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>',
+          rayo: '<svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M7 2v11h3v9l7-12h-4l4-8z"/></svg>',
           atras: '<svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></svg>'
         };
         // Como en WhatsApp: un solo botón verde redondo -- micrófono cuando no hay texto, flecha de enviar cuando sí lo hay.
