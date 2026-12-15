@@ -195,7 +195,7 @@
         <div class="campo chico">
           <label for="in-cantidad">Cantidad:</label>
           <input type="text" inputmode="numeric" id="in-cantidad" value="100" oninput="tacticalFormatearMiles(this); actualizarSugerenciaMoto();">
-          <div class="hint" id="hint-minimo">Mínimo de venta: 50 unidades por diseño.</div>
+          <div class="hint">Mínimo de venta: 50 unidades.</div>
         </div>
         <div class="campo chico">
           <label for="in-cantidad2">Cantidad 2 (opcional):</label>
@@ -389,9 +389,7 @@ const OFFSET_FORMATOS_CM = {medio_pliego:[50,70], cuarto:[35,50], octavo:[25,35]
 const OFFSET_FORMATOS_IMPRESION_CM = {medio_pliego:[49,69.5], cuarto:[34,49.5], octavo:[24.5,34]};
 
 /* ============ REGLAS PROPIAS DE ROMPECABEZAS (confirmadas por Conde) ============ */
-const CANTIDAD_MINIMA_VENTA = 50;   // menos de 70 fichas: 50 por diseño
-// Conde 2026-12-14: de 70 fichas en adelante el mínimo es 100 unidades POR DISEÑO (100, 107, 121... cualquier cantidad desde 100); de menos de 70, 50 por diseño.
-function minimoVentaTroquel(t){ return t && t.fichas >= 70 ? 100 : CANTIDAD_MINIMA_VENTA; }
+const CANTIDAD_MINIMA_VENTA = 50;
 const UMBRAL_FICHAS_CHICO = 30; // Conde 2026-07-24: "30 fichas hacia abajo" -> troquelado/diseño/sherpa/moto más económicos
 const TROQUELADO_ROMPECABEZAS_MINIMO_COP = PRECIOS_TROQUELADO_ROMPECABEZAS.minimo;   // Panel de Precios > Troquelado
 const TROQUELADO_ROMPECABEZAS_COP_MILLAR = PRECIOS_TROQUELADO_ROMPECABEZAS.millar;             // 31-69 fichas
@@ -889,7 +887,6 @@ function onCambioTroquel(){
   if(t.marcoFabrica) notas.push("ya trae marco de fábrica incluido en la medida");
   if(t.fichas>=AYUDANTE_ARMADO_FICHAS_MINIMO) notas.push("línea Macro — aplica costo de ayudante de armado");
   notas.push(t.fichas<UMBRAL_FICHAS_LINEA_MACRO ? "sustrato sugerido: Cote 150gr, colaminado con Cartón 1.5mm" : "sustrato sugerido: Maule C20, colaminado con Maule C22");
-  const hm = document.getElementById("hint-minimo"); if(hm) hm.innerText = "Mínimo de venta: " + minimoVentaTroquel(t) + " unidades por diseño.";
   hint.innerText = "Grupo " + t.grupo + (notas.length ? " — " + notas.join("; ") : "");
   poblarComplejidad(t.grupo);
   actualizarSugerenciaMoto();
@@ -999,9 +996,8 @@ function calcular(){
     renderRecomendaciones(r);
 
     let avisoMinimo = "";
-    const minVenta = minimoVentaTroquel(TROQUELES_ROMPECABEZAS.find(x => x.id===p.troquelId));
-    if(cantidad < minVenta){
-      avisoMinimo += `<div class="warn-box">${ticon('alert')}La cantidad (${cantidad}) está por debajo del mínimo de venta (${minVenta} unidades por diseño).</div>`;
+    if(cantidad < CANTIDAD_MINIMA_VENTA){
+      avisoMinimo += `<div class="warn-box">${ticon('alert')}La cantidad (${cantidad}) está por debajo del mínimo de venta (${CANTIDAD_MINIMA_VENTA} unidades).</div>`;
     }
 
     const viaImpresionTxt = r.detalleImpresion.via==="digital"
