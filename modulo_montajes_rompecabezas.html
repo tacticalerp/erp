@@ -198,6 +198,8 @@
              zona para pegar (Ctrl+V) directo desde el portapapeles. Mismo patrón acá. -->
         <div id="fotoZona-pegar" tabindex="0" style="min-height:44px; border:2px dashed var(--border); border-radius:6px; display:flex; align-items:center; justify-content:center; text-align:center; padding:8px; cursor:pointer; background:var(--bg); color:var(--muted); font-size:12.5px; margin-bottom:8px;" onpaste="fotoZonaPegar(event)" onclick="document.getElementById('fileInput').click()" onmouseenter="this.focus()"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px; flex-shrink:0; margin-right:4px;"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path><rect x="8" y="2" width="8" height="4" rx="1" ry="1"></rect></svg>Clic aquí y pega (Ctrl+V) o sube un archivo</div>
         <input type="file" id="fileInput" accept="image/*" style="display:none;">
+        <!-- Conde 2026-12-16: "que se pueda llamar la foto de la galería del bot... en ocasiones el cliente envía la foto y no pide el montaje" -->
+        <button type="button" onclick="botFotoAbrir()" style="width:100%; padding:9px; margin-bottom:6px; background:var(--azul); color:#fff; border:none; border-radius:6px; font-weight:700; font-size:13px; cursor:pointer;">Traer foto del bot (WhatsApp)</button>
         <div class="note" style="margin-top:8px;">Arrastra la foto para reposicionarla. Usa el zoom para ajustarla al corte.</div>
       </div>
 
@@ -776,6 +778,97 @@ function cargarFotoDesdeArchivo(file){
     image.src = ev.target.result;
   };
   reader.readAsDataURL(file);
+}
+/* ---- Traer foto de la Galería del bot (Conde 2026-12-16) ----
+   Lista las fotos de bot_fotos (las mismas de "Galería Fotos Bot" del Hub) con su MINIATURA (~25 KB, liviana); al elegir una se
+   baja la foto grande con un enlace firmado y entra al montaje como si se hubiera subido desde el PC. Si el nombre o el celular
+   del cliente están vacíos, se llenan con los del chat. */
+const BOTFOTO_BUCKET = 'bot-rompecabezas-media';
+const BOTFOTO_PAGINA = 30;
+let botFotoPos = 0, botFotoLista = [];
+function botFotoEsc(t){ return String(t == null ? '' : t).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function botFotoAbrir(){
+  let ov = document.getElementById('botFotoModal');
+  if(!ov){
+    ov = document.createElement('div'); ov.id = 'botFotoModal';
+    ov.style.cssText = 'position:fixed; inset:0; background:rgba(15,23,42,.6); z-index:9000; display:flex; align-items:center; justify-content:center; padding:16px;';
+    ov.innerHTML = '<div style="background:#fff; border-radius:10px; width:min(920px,100%); max-height:92vh; display:flex; flex-direction:column; box-shadow:0 12px 40px rgba(0,0,0,.35);">'
+      + '<div style="padding:14px 16px; border-bottom:1px solid var(--border); display:flex; gap:8px; align-items:center; flex-wrap:wrap;">'
+      + '<b style="color:var(--azul); font-size:15px; flex:1 1 200px;">Fotos que llegaron por WhatsApp</b>'
+      + '<input type="search" id="botFotoBuscar" placeholder="Buscar por nombre o celular" style="flex:2 1 220px; padding:8px; border:1px solid var(--border); border-radius:6px;" onkeydown="if(event.key===\'Enter\') botFotoCargar(true)">'
+      + '<select id="botFotoTipo" style="padding:8px; border:1px solid var(--border); border-radius:6px;" onchange="botFotoCargar(true)"><option value="original">Fotos del cliente</option><option value="preview">Previsualizaciones</option><option value="">Todas</option></select>'
+      + '<button type="button" onclick="botFotoCargar(true)" style="padding:8px 14px; background:var(--accent); color:#fff; border:none; border-radius:6px; font-weight:700; cursor:pointer;">Buscar</button>'
+      + '<button type="button" onclick="botFotoCerrar()" aria-label="Cerrar" style="padding:6px 10px; background:#fff; border:1px solid var(--border); border-radius:6px; cursor:pointer; font-size:16px;">×</button></div>'
+      + '<div id="botFotoEstado" style="padding:8px 16px; font-size:12.5px; color:var(--muted);"></div>'
+      + '<div id="botFotoGrid" style="padding:0 16px 12px; overflow:auto; display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px;"></div>'
+      + '<div style="padding:10px 16px; border-top:1px solid var(--border); text-align:center;"><button type="button" id="botFotoMas" onclick="botFotoCargar(false)" style="display:none; padding:8px 16px; background:#fff; border:1px solid var(--border); border-radius:6px; cursor:pointer;">Ver más fotos</button></div>'
+      + '</div>';
+    ov.addEventListener('click', e => { if(e.target === ov) botFotoCerrar(); });
+    document.body.appendChild(ov);
+  }
+  ov.style.display = 'flex';
+  const b = document.getElementById('botFotoBuscar');
+  if(!b.value){ const n = (document.getElementById('cliNombre').value || '').trim(); if(n) b.value = n; }
+  botFotoCargar(true);
+  setTimeout(() => b.focus(), 50);
+}
+function botFotoCerrar(){ const ov = document.getElementById('botFotoModal'); if(ov) ov.style.display = 'none'; }
+async function botFotoCargar(reiniciar){
+  const grid = document.getElementById('botFotoGrid'), estado = document.getElementById('botFotoEstado'), mas = document.getElementById('botFotoMas');
+  if(reiniciar){ botFotoPos = 0; botFotoLista = []; grid.innerHTML = ''; }
+  estado.textContent = 'Buscando…'; mas.style.display = 'none';
+  try{
+    const texto = (document.getElementById('botFotoBuscar').value || '').trim();
+    const tipo = document.getElementById('botFotoTipo').value;
+    let q = tacticalSupabase.from('bot_fotos').select('id, creado, tipo, celular, nombre, ruta, ruta_mini, bytes').order('creado', { ascending: false }).range(botFotoPos, botFotoPos + BOTFOTO_PAGINA - 1);
+    if(tipo) q = q.eq('tipo', tipo);
+    if(texto){ const t = texto.replace(/[,()%]/g, ' '); q = q.or('nombre.ilike.%' + t + '%,celular.ilike.%' + t + '%'); }
+    const { data, error } = await q;
+    if(error) throw error;
+    const fotos = data || [];
+    const firmadas = {};
+    const rutas = fotos.map(f => f.ruta_mini).filter(Boolean);
+    if(rutas.length){
+      const { data: urls } = await tacticalSupabase.storage.from(BOTFOTO_BUCKET).createSignedUrls(rutas, 3600);
+      (urls || []).forEach(u => { if(u && u.path && u.signedUrl) firmadas[u.path] = u.signedUrl; });
+    }
+    const etiqueta = { original:'Foto del cliente', preview:'Previsualización', comprobante:'Comprobante' };
+    fotos.forEach(f => {
+      const i = botFotoLista.push(f) - 1;
+      grid.insertAdjacentHTML('beforeend', '<button type="button" onclick="botFotoElegir(' + i + ')" title="Usar esta foto en el montaje" style="text-align:left; padding:6px; background:#fff; border:1px solid var(--border); border-radius:8px; cursor:pointer;">'
+        + '<div style="height:120px; display:flex; align-items:center; justify-content:center; background:#f8fafc; border-radius:6px; overflow:hidden;">'
+        + (firmadas[f.ruta_mini] ? '<img loading="lazy" src="' + firmadas[f.ruta_mini] + '" alt="" style="max-width:100%; max-height:120px;">' : '<span style="font-size:12px; color:var(--muted);">Sin miniatura</span>') + '</div>'
+        + '<div style="font-weight:700; font-size:12.5px; margin-top:5px;">' + botFotoEsc(f.nombre || 'Sin nombre') + '</div>'
+        + '<div style="font-size:11px; color:var(--muted);">' + botFotoEsc(f.celular || '') + ' · ' + (etiqueta[f.tipo] || botFotoEsc(f.tipo)) + '</div>'
+        + '<div style="font-size:11px; color:var(--muted);">' + (f.creado ? new Date(f.creado).toLocaleString('es-CO', { dateStyle:'short', timeStyle:'short' }) : '') + '</div></button>');
+    });
+    botFotoPos += fotos.length;
+    if(!botFotoLista.length) estado.textContent = 'No hay fotos' + (texto || tipo ? ' con ese filtro' : '') + '. Se guardan 30 días (180 si el cliente tiene un pedido aprobado).';
+    else estado.textContent = 'Toca una foto para usarla en el montaje. Mostrando ' + botFotoLista.length + '.';
+    mas.style.display = fotos.length === BOTFOTO_PAGINA ? '' : 'none';
+  }catch(e){ console.error(e); estado.textContent = 'No se pudieron cargar las fotos del bot: ' + (e.message || e); }
+}
+async function botFotoElegir(i){
+  const f = botFotoLista[i]; if(!f) return;
+  const estado = document.getElementById('botFotoEstado');
+  estado.textContent = 'Trayendo la foto en tamaño completo…';
+  try{
+    const { data, error } = await tacticalSupabase.storage.from(BOTFOTO_BUCKET).createSignedUrl(f.ruta, 600);
+    if(error) throw error;
+    const resp = await fetch(data.signedUrl);
+    if(!resp.ok) throw new Error('la foto ya no está disponible (' + resp.status + ')');
+    const blob = await resp.blob();
+    const ext = (String(f.ruta).split('.').pop() || 'jpg').toLowerCase();
+    cargarFotoDesdeArchivo(new File([blob], 'foto_bot.' + ext, { type: blob.type || 'image/jpeg' }));
+    // datos del cliente: solo si están vacíos (no se pisa lo que ya escribió el comercial)
+    const nom = document.getElementById('cliNombre'), cel = document.getElementById('cliCel');
+    if(nom && !nom.value.trim() && f.nombre) nom.value = f.nombre;
+    const dig = String(f.celular || '').replace(/\D/g, '');
+    const celOk = /^57\d{10}$/.test(dig) ? dig.slice(2) : (/^3\d{9}$/.test(dig) ? dig : '');   // "CO.1533…" (id de Meta) no es un celular
+    if(cel && !cel.value.trim() && celOk) cel.value = celOk;
+    botFotoCerrar();
+    alert('✅ Foto de ' + (f.nombre || 'el cliente') + ' cargada en el montaje. Ajústala con el zoom y arrastrándola.');
+  }catch(e){ console.error(e); estado.textContent = 'No se pudo traer la foto: ' + (e.message || e); }
 }
 document.getElementById('fileInput').addEventListener('change', (e)=>{
   cargarFotoDesdeArchivo(e.target.files[0]);
