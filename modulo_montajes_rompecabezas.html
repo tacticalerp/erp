@@ -867,7 +867,10 @@ async function botFotoElegir(i){
     const celOk = /^57\d{10}$/.test(dig) ? dig.slice(2) : (/^3\d{9}$/.test(dig) ? dig : '');   // "CO.1533…" (id de Meta) no es un celular
     if(cel && !cel.value.trim() && celOk) cel.value = celOk;
     botFotoCerrar();
-    alert('✅ Foto de ' + (f.nombre || 'el cliente') + ' cargada en el montaje. Ajústala con el zoom y arrastrándola.');
+    const car = carritoActivo();
+    const otros = car && car.items.length ? car.items.filter(it => carritoLineaEsDelCliente(it, nom.value, cel.value) !== true).length : 0;
+    alert('✅ Foto de ' + (f.nombre || 'el cliente') + ' cargada en el montaje. Ajústala con el zoom y arrastrándola.'
+      + (otros ? '\n\n⚠️ Ojo: hay ' + otros + ' rompecabezas en el "Pedido en curso"' + (carritoClientes(car) ? ' de ' + carritoClientes(car) : '') + '. Si no son de este cliente, al guardar elige "guardar solo el actual".' : ''));
   }catch(e){ console.error(e); estado.textContent = 'No se pudo traer la foto: ' + (e.message || e); }
 }
 document.getElementById('fileInput').addEventListener('change', (e)=>{
@@ -1143,6 +1146,29 @@ async function itemActualComoLinea(){
     fotoThumb: await generarMiniaturaFoto(),
   };
 }
+/* Conde 2026-12-16: "la foto de Sofía Tejada la agregó a la orden de Luz Marina Valderrama". El "pedido en curso" (lo agregado con
+   "+ Agregar otro rompecabezas") se guarda por usuario y sigue ahí al otro día; al guardar el pedido de otro cliente se metía junto.
+   Ahora cada línea recuerda su cliente y, antes de guardar, se pregunta si lo que estaba en curso es de este cliente. */
+function carritoNormNombre(t){ return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim(); }
+function carritoNormCel(t){ const d = String(t || '').replace(/\D/g, ''); return d.length > 10 ? d.slice(-10) : d; }
+function carritoClientes(car){
+  const nombres = [];
+  (car && car.items || []).forEach(it => { const n = it.cliente && it.cliente.nombre; if(n && !nombres.includes(n)) nombres.push(n); });
+  return nombres.join(', ');
+}
+// ¿La línea es del cliente que está escrito ahora? true = sí, false = de otro, null = no se sabe (líneas agregadas antes de este cambio).
+function carritoLineaEsDelCliente(it, nombre, cel){
+  if(!it.cliente || (!it.cliente.nombre && !it.cliente.cel)) return null;
+  const c1 = carritoNormCel(it.cliente.cel), c2 = carritoNormCel(cel);
+  if(c1 && c2) return c1 === c2;
+  const n1 = carritoNormNombre(it.cliente.nombre), n2 = carritoNormNombre(nombre);
+  return !!(n1 && n2 && n1 === n2);
+}
+function carritoMiniaturasHtml(car, px){
+  return (car && car.items || []).map(it => '<span style="display:inline-block; text-align:center; margin:4px 6px 2px 0; vertical-align:top; font-size:11px; color:var(--muted);">'
+    + (it.fotoThumb ? '<img src="' + botFotoEsc(it.fotoThumb) + '" alt="" style="width:' + px + 'px; height:' + px + 'px; object-fit:cover; border-radius:4px; border:1px solid var(--border); display:block;">' : '')
+    + botFotoEsc(it.fichas + 'f ' + it.medida) + '</span>').join('');
+}
 function refrescarBannerCarrito(){
   const car = carritoActivo();
   const el = document.getElementById('carritoBanner');
@@ -1151,7 +1177,9 @@ function refrescarBannerCarrito(){
   recalcularTotalesItems(car.items);
   const total = car.items.reduce((s,it)=>s+(it.total||0),0);
   el.style.display = 'block';
-  el.innerHTML = `🧩 Pedido en curso — <strong>${car.items.length} rompecabezas</strong>, ${cop(total)}<br>
+  const deQuien = carritoClientes(car);
+  el.innerHTML = `🧩 Pedido en curso${deQuien ? ' de <strong>' + botFotoEsc(deQuien) + '</strong>' : ''} — <strong>${car.items.length} rompecabezas</strong>, ${cop(total)}<br>
+    ${carritoMiniaturasHtml(car, 46)}
     <span style="color:var(--muted); font-size:12px;">Configura el siguiente tamaño/forma arriba y agrégalo, o guarda el pedido completo cuando termines.</span><br>
     <button type="button" class="btn" style="width:auto; margin-top:6px; background:var(--danger); color:#fff;" onclick="cancelarCarrito()">✕ Cancelar y empezar de nuevo</button>`;
 }
@@ -1159,7 +1187,10 @@ document.getElementById('btnAgregarOtro').addEventListener('click', async ()=>{
   if(!itemActivo){ alert('Selecciona una medida del catálogo primero.'); return; }
   let car = carritoActivo();
   if(!car) car = { items: [] };
-  car.items.push(await itemActualComoLinea());
+  const lineaNueva = await itemActualComoLinea();
+  // Conde 2026-12-16: cada rompecabezas agregado recuerda de qué cliente es, para avisar si luego se guarda con otro cliente.
+  lineaNueva.cliente = { nombre: document.getElementById('cliNombre').value.trim(), cel: document.getElementById('cliCel').value.trim() };
+  car.items.push(lineaNueva);
   recalcularTotalesItems(car.items); // el descuento depende de TODO el pedido: al sumar un tamaño nuevo puede cambiar cuál unidad se descuenta
   window.tacticalB2CCarritoCache = car;
   tacticalGuardarB2CCarrito(car);
@@ -1206,7 +1237,20 @@ document.getElementById('btnGuardarPedido').addEventListener('click', async ()=>
   if(!nombre || !cel){ alert('Ingresa al menos el nombre y el celular del cliente.'); return; }
 
   const car = carritoActivo();
-  const items = (car && car.items.length) ? [...car.items] : [];
+  let incluirCarrito = !!(car && car.items.length);
+  if(incluirCarrito){
+    const esDel = car.items.map(it => carritoLineaEsDelCliente(it, nombre, cel));
+    if(!esDel.every(v => v === true)){
+      const deQuien = carritoClientes(car);
+      incluirCarrito = await tacticalConfirmarFlotante({ icono:'file', color:'#d97706',
+        titulo: '¿Estos rompecabezas son de ' + botFotoEsc(nombre) + '?',
+        mensaje: 'Hay <b>' + car.items.length + ' rompecabezas</b> agregados antes al pedido en curso'
+          + (deQuien ? ' de <b>' + botFotoEsc(deQuien) + '</b>' : '') + ':<br>' + carritoMiniaturasHtml(car, 60)
+          + '<br>Si son de otro cliente, guarda solo el actual y siguen en curso para su propio pedido.',
+        textoBoton: 'Sí, son del mismo pedido', textoBotonNo: 'No, guardar solo el actual' });
+    }
+  }
+  const items = incluirCarrito ? [...car.items] : [];
   if(itemActivo) items.push(await itemActualComoLinea());
   if(items.length===0){ alert('Selecciona una medida del catálogo, o agrega al menos un rompecabezas al pedido.'); return; }
   recalcularTotalesItems(items); // total de cada línea con el descuento del pedido completo
@@ -1235,8 +1279,10 @@ document.getElementById('btnGuardarPedido').addEventListener('click', async ()=>
     alert(`⚠️ El pedido de ${nombre} NO se pudo guardar (revisa tu conexión a internet y vuelve a intentar). Lo que armaste sigue en pantalla.`);
     return;
   }
-  window.tacticalB2CCarritoCache = null;
-  tacticalEliminarB2CCarrito();
+  if(incluirCarrito){
+    window.tacticalB2CCarritoCache = null;
+    tacticalEliminarB2CCarrito();
+  }
   refrescarBannerCarrito();
   document.getElementById('notaGuardado').innerHTML = `<div class="note ok">Pedido guardado como <strong>Pendiente</strong> (${items.length} rompecabezas). Búscalo en la pestaña "Buscar / Aprobar Pedidos" cuando el cliente confirme el pago.</div>`;
   renderBusqueda();
