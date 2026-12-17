@@ -561,11 +561,11 @@ function tacticalAvzCompararRender(){
   // Filas: todos los renglones que aparezcan en alguna cantidad, en el orden de la primera donde salen.
   const claves = [];
   cols.forEach(c => { let prev = -1; (c.lineas||[]).forEach(l => { const i = claves.indexOf(l.id); if(i<0){ claves.splice(prev+1, 0, l.id); prev = prev+1; } else prev = i; }); });
-  const nAj = cols.reduce((a,c) => a + (c.lineas||[]).filter(l => l.ajustado).length, 0);
+  const nAj = cols.reduce((a,c) => a + (c.lineas||[]).filter(l => l.ajustado).length + (c.utilidadAjustada ? 1 : 0), 0);
   const anchoCol = Math.floor(62/Math.max(cols.length,1));
   let h = `<div style="background:#fff; border-radius:10px; width:100%; max-width:${cols.length>2?1040:860}px; padding:16px 18px; box-shadow:0 10px 40px rgba(0,0,0,0.3); font-size:13px; color:#1a202c;">
     <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; margin-bottom:6px;">
-      <div><div style="font-size:16px; font-weight:700; color:#1e3a5f;">${E(d.titulo||'Comparar cantidades')}</div><div style="color:#5a6472; font-size:12px;">${E(d.subtitulo||'')} Toca un valor para cambiar su precio unitario solo en esa cantidad.</div></div>
+      <div><div style="font-size:16px; font-weight:700; color:#1e3a5f;">${E(d.titulo||'Comparar cantidades')}</div><div style="color:#5a6472; font-size:12px;">${E(d.subtitulo||'')} Toca un valor para cambiar su precio unitario solo en esa cantidad, o el % de utilidad de cada cantidad.</div></div>
       <div style="display:flex; gap:8px; align-items:center; flex-shrink:0;">
         ${nAj>0 ? `<button type="button" data-ui="cancel" onclick="tacticalAvzCompararQuitarAjustes()">Quitar ajustes (${nAj})</button>` : ''}
         <button type="button" data-ui="cancel" onclick="tacticalAvzCompararCerrar()">Cerrar</button>
@@ -603,6 +603,23 @@ function tacticalAvzCompararRender(){
     });
     h += `</tr>`;
   });
+  // Conde 2026-12-16: "poder modificar el % de ganancia para una de las cantidades... para 5.000 se puede bajar el porcentaje
+  // porque el monto de venta es más del doble". Se toca igual que los precios; la cantidad principal cambia el % del formulario.
+  if(cols.some(c => c.utilidad!=null)){
+    h += `<tr style="font-weight:600;"><td style="${celda}">% Utilidad</td>`;
+    cols.forEach(c => {
+      if(c.utilidad==null){ h += `<td style="${celda}"></td>`; return; }
+      const clave = TACTICAL_CANT_UTIL+'|'+c.cantidad;
+      if(window.tacticalAvz.cmpEditando===clave){
+        h += `<td style="${celda} text-align:right; background:#fff;"><input type="number" id="tactical-avz-cmp-input" value="${c.utilidad}" step="1" min="0" style="width:100%; box-sizing:border-box; text-align:right;" aria-label="Nuevo % de utilidad">
+          <div style="font-size:11px; color:#5a6472;">${c.principal ? 'cambia el % del formulario' : 'solo esta cantidad'} · Enter para aplicar</div></td>`;
+        return;
+      }
+      h += `<td style="${celda} text-align:right; cursor:pointer;${c.utilidadAjustada?' background:#fff3cd;':''}" title="Tocar para cambiar el % de utilidad de esta cantidad" onclick="tacticalAvzCompararEditar('${TACTICAL_CANT_UTIL}','${c.cantidad}')">
+        <strong>${tacticalAvzNum(c.utilidad)}%</strong>${c.utilidadAjustada ? `<div style="font-size:11px; color:#5a6472;"><s>${tacticalAvzNum(c.utilidadBase)}%</s> en las demás</div>` : ''}</td>`;
+    });
+    h += `</tr>`;
+  }
   const etiquetas = [];
   cols.forEach(c => (c.resumen||[]).forEach(x => { if(!etiquetas.includes(x.label)) etiquetas.push(x.label); }));
   etiquetas.forEach(lb => {
@@ -628,6 +645,7 @@ function tacticalAvzCompararEditar(id, cantidad){ window.tacticalAvz.cmpEditando
 function tacticalAvzCompararAplicar(valor){
   const ed = window.tacticalAvz.cmpEditando; if(!ed) return;
   const corte = ed.lastIndexOf('|'), id = ed.slice(0, corte), cantidad = ed.slice(corte+1);
+  if(id===TACTICAL_CANT_UTIL){ window.tacticalAvz.cmpEditando = null; tacticalCantAplicarUtilidad(cantidad, valor); return; }
   const A = tacticalAvzAjustesDe(cantidad), v = parseFloat(valor);
   if(valor==='' || isNaN(v) || v<0) delete A[id];
   else A[id] = {tipo:'unit', valor:v, nota:(A[id] && A[id].nota) || ''};
@@ -676,7 +694,7 @@ function tacticalCantEst(){
 }
 function tacticalCantId(k){
   const d = {cant2:'in-cantidad2', cant3:'in-cantidad3', empresa:'in-cli-empresa', encargado:'in-cli-encargado', telefono:'in-cli-telefono', correo:'in-cli-correo',
-    tipo:'in-cli-tipo', identificacion:'in-cli-identificacion', vendedor:'in-vendedor', desc:'in-descCliente'};
+    tipo:'in-cli-tipo', identificacion:'in-cli-identificacion', vendedor:'in-vendedor', desc:'in-descCliente', utilidad:'in-utilidadPct'};
   const c = window.tacticalCantCfg || {};
   return (c.ids && c.ids[k]) || d[k];
 }
@@ -692,10 +710,36 @@ function tacticalCantExtra(){
   ['cant2','cant3'].forEach(k => { const c = tacticalCantLeer(tacticalCantId(k)); if(c>0 && c!==p.cantidad && !out.includes(c)) out.push(c); });
   return out;
 }
+/* % de utilidad por cantidad (Conde 2026-12-16). Se guarda junto a los ajustes de esa cantidad con la clave especial
+   TACTICAL_CANT_UTIL (el motor la ignora porque ningún renglón se llama así), así viaja al guardar y vuelve al reabrir.
+   La cantidad principal no usa esta clave: su % es el del formulario. */
+const TACTICAL_CANT_UTIL = '__utilidadPct';
+function tacticalCantInputUtilidad(){ return document.getElementById(tacticalCantId('utilidad')) || document.getElementById('cot-utilidadPct'); }
+function tacticalCantUtilidadPropia(c){
+  const a = tacticalAvzAjustesDe(c)[TACTICAL_CANT_UTIL];
+  return (a && a.valor!=null && !isNaN(a.valor)) ? Number(a.valor) : null;
+}
+function tacticalCantAplicarUtilidad(cantidad, valor){
+  const base = tacticalCantEst().p, v = parseFloat(valor);
+  const esPrincipal = base && String(base.cantidad)===String(cantidad);
+  if(esPrincipal){
+    const inp = tacticalCantInputUtilidad();
+    if(inp && valor!=='' && !isNaN(v) && v>=0){ inp.value = v; tacticalAvzRecalcular(); }
+  } else {
+    const A = tacticalAvzAjustesDe(cantidad), pctBase = base ? Math.round(base.utilidadPct*10000)/100 : null;
+    if(valor==='' || isNaN(v) || v<0 || (pctBase!=null && Math.abs(v - pctBase) < 0.005)) delete A[TACTICAL_CANT_UTIL];
+    else A[TACTICAL_CANT_UTIL] = {tipo:'utilidad', valor:v};
+    tacticalAvzRecalcular();   // refresca "Precios por cantidad" debajo del resultado
+  }
+  tacticalAvzCompararRender();
+}
 function tacticalCantParams(c){
   const cfg = window.tacticalCantCfg, base = tacticalCantEst().p;
   const p = {...base, cantidad:c, ajustes: tacticalAvzCopiaAjustes(c)};
-  return (cfg.paramsPara && c!==base.cantidad) ? cfg.paramsPara(p, c, base) : p;
+  const out = (cfg.paramsPara && c!==base.cantidad) ? cfg.paramsPara(p, c, base) : p;
+  const u = c!==base.cantidad ? tacticalCantUtilidadPropia(c) : null;
+  if(u!=null && out.utilidadPct!=null) out.utilidadPct = u/100;
+  return out;
 }
 function tacticalCantColumnas(){
   const cfg = window.tacticalCantCfg, base = tacticalCantEst().p;
@@ -712,7 +756,7 @@ function tacticalCantRender(cont){
   let h = `<div style="margin-top:12px; padding:10px 12px; border:1px solid var(--borde,#d7dee5); border-radius:6px; background:#f8fafc;">
     <div style="font-weight:700; color:var(--azul,#1e3a5f); margin-bottom:6px;">Precios por cantidad</div>
     <table class="${cfg.claseTabla||'resultado-tabla'} tactical-avz-tabla"><tr style="font-weight:bold;"><td>Cantidad</td><td class="num">Unitario (sin IVA)</td><td class="num">Total (sin IVA)</td></tr>`;
-  cols.forEach(c => { h += `<tr><td>${c.cantidad.toLocaleString('es-CO')} unidades${c.r.nAjustes>0?` <span style="color:#b45309;">(${c.r.nAjustes} ajuste(s))</span>`:''}</td><td class="num">${C(c.r.precioVentaUnitario)}</td><td class="num">${C(c.r.precioVentaTotal)}</td></tr>`; });
+  cols.forEach(c => { h += `<tr><td>${c.cantidad.toLocaleString('es-CO')} unidades${c.r.nAjustes>0?` <span style="color:#b45309;">(${c.r.nAjustes} ajuste(s))</span>`:''}${c.cantidad!==tacticalCantEst().p.cantidad && tacticalCantUtilidadPropia(c.cantidad)!=null ? ` <span style="color:#b45309;">(utilidad ${tacticalAvzNum(tacticalCantUtilidadPropia(c.cantidad))}%)</span>` : ''}</td><td class="num">${C(c.r.precioVentaUnitario)}</td><td class="num">${C(c.r.precioVentaTotal)}</td></tr>`; });
   h += `</table>
     <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px;">
       <button type="button" class="btn-action" data-ui="none" onclick="tacticalAvzCompararAbrir()">Comparar insumos de las ${cols.length} cantidades</button>
@@ -724,7 +768,12 @@ window.tacticalAvzCompararDatos = function(){
   const cfg = window.tacticalCantCfg, cols = tacticalCantColumnas();
   return {
     titulo: 'Comparar cantidades', subtitulo: cols[0] ? cfg.tituloComun(cols[0].p, cols[0].r)+'.' : '',
-    columnas: cols.map(c => ({ cantidad:c.cantidad, lineas:c.r.lineas, resumen:[
+    columnas: cols.map(c => ({ cantidad:c.cantidad, lineas:c.r.lineas,
+      principal: c.cantidad===tacticalCantEst().p.cantidad,
+      utilidad: c.p.utilidadPct!=null ? Math.round(c.p.utilidadPct*10000)/100 : null,
+      utilidadBase: tacticalCantEst().p.utilidadPct!=null ? Math.round(tacticalCantEst().p.utilidadPct*10000)/100 : null,
+      utilidadAjustada: c.cantidad!==tacticalCantEst().p.cantidad && tacticalCantUtilidadPropia(c.cantidad)!=null,
+      resumen:[
       {label:'Precio de venta (sin IVA)', valor:c.r.precioVentaTotal},
       {label:'Precio unitario (sin IVA)', valor:c.r.precioVentaUnitario, fuerte:true},
     ]})),
