@@ -6422,13 +6422,15 @@
         }
         function bjPintar(){ bjPintarChips(); bjPintarLista(); }
         function bjPintarChips(){
-          const defs = [['todas','Todos'],['noleidos','No leídos'],['vencer','Por vencer'],['asesor','Necesitan asesor'],['pago','Pagos'],['conasesor','Con asesor'],['bot','Bot'],['posiblebot','Posibles bots']];
-          const cuenta = k => k === 'vencer' ? bjChats.filter(c => bjRest(c) > 0 && bjRest(c) < 3 * 3600e3).length
-            : k === 'noleidos' ? bjChats.filter(c => c.noleidos).length : bjChats.filter(c => c.estado === k).length;
+          const defs = [['todas','Todos'],['noleidos','No leídos'],['vencer','Por vencer'],['asesor','Necesitan asesor'],['pago','Pagos'],['conasesor','Con asesor'],['bot','Bot'],['posiblebot','Posibles bots'],['archivados','Archivados']];
+          const vivos = bjChats.filter(c => !c.archivado);
+          const cuenta = k => k === 'archivados' ? bjChats.filter(c => c.archivado).length : k === 'vencer' ? vivos.filter(c => bjRest(c) > 0 && bjRest(c) < 3 * 3600e3).length
+            : k === 'noleidos' ? vivos.filter(c => c.noleidos).length : vivos.filter(c => c.estado === k).length;
           bjQ('chips').innerHTML = defs.map(([k, t]) => {
             const n = k === 'todas' ? 0 : cuenta(k);
             const b = n && ['noleidos','asesor','pago','vencer'].includes(k) ? `<i class="${k === 'noleidos' ? '' : 'r'}">${n}</i>` : '';
-            return `<span class="chip ${bjFiltro === k ? 'on' : ''}" onclick="bjFiltro='${k}';bjPintar()">${t}${b}</span>`;
+            const gris = k === 'archivados' && n ? ` <small style="opacity:.7">${n}</small>` : '';
+            return `<span class="chip ${bjFiltro === k ? 'on' : ''}" onclick="bjFiltro='${k}';bjPintar()">${t}${b}${gris}</span>`;
           }).join('') + `<span class="chip ${(bjF.prod || bjF.tam || bjF.tipo || bjF.etq) ? 'on' : ''}" onclick="bjFabierto=!bjFabierto;bjPintar()">Filtros ▾</span>`;
           const fp = bjQ('fpanel'); fp.classList.toggle('on', bjFabierto);
           const sel = (v, arr) => arr.map(([val, t]) => `<option value="${val}" ${v === val ? 'selected' : ''}>${t}</option>`).join('');
@@ -6450,7 +6452,7 @@
             if(q && !(`${c.nombre || ''} ${c.perfilNombre || ''} ${c.usuario || ''} ${c.tel || ''} ${c.phone}`.toLowerCase().includes(q))) return false;
             return true;
           };
-          const lista = bjChats.filter(c => okF(c) && (bjFiltro === 'todas' || (bjFiltro === 'noleidos' ? c.noleidos : bjFiltro === 'vencer' ? (bjRest(c) > 0 && bjRest(c) < 3 * 3600e3) : c.estado === bjFiltro)));
+          const lista = bjChats.filter(c => okF(c) && (bjFiltro === 'archivados' ? c.archivado : (!c.archivado || q) && (bjFiltro === 'todas' || (bjFiltro === 'noleidos' ? c.noleidos : bjFiltro === 'vencer' ? (bjRest(c) > 0 && bjRest(c) < 3 * 3600e3) : c.estado === bjFiltro))));
           cont.innerHTML = lista.map(c => {
             const r = bjFmtRest(c), clk = r.cls === 'ok' ? 'ck' : r.cls;
             const pref = c.ultimoBy && c.ultimoBy !== 'cliente' ? '<span style="color:#53bdeb">✓✓</span> ' : '';
@@ -6458,17 +6460,17 @@
               <div class="av" style="background:${bjColor(c)}">${bjEsc(bjIni(c))}</div>
               <div class="t"><div class="l1"><span class="nm">${bjEsc(bjNombreChat(c))}</span><span class="hr ${c.noleidos ? 'nl' : ''}">${bjHoraLista(c.ultimoTs)}</span></div>
               <div class="l2"><span class="pv">${pref}${bjEsc(c.ultimoTexto)}</span>${c.noleidos ? `<span class="badge">${c.noleidos}</span>` : ''}</div>
-              <div class="etq"><span class="e ${BJ_ETQ[c.estado][1]}">${BJ_ETQ[c.estado][0]}</span>${c.asignadoA ? `<span class="e ok">${bjEsc(c.asignadoA)}</span>` : ''}<span class="e tg">${bjEsc(c.producto)}${c.fichas ? ' · ' + c.fichas + 'f' : ''}</span>${bjChipsEtq(c)}<span class="e ${clk}">⏱ ${r.corto}</span></div></div></div>`;
+              <div class="etq"><span class="e ${BJ_ETQ[c.estado][1]}">${BJ_ETQ[c.estado][0]}</span>${c.asignadoA ? `<span class="e ok">${bjEsc(c.asignadoA)}</span>` : ''}${c.archivado ? `<span class="e tg">✗ ${bjEsc(BJ_MOTIVO_PERDIDO[c.motivoPerdido] || 'Perdido')}</span>` : ''}<span class="e tg">${bjEsc(c.producto)}${c.fichas ? ' · ' + c.fichas + 'f' : ''}</span>${bjChipsEtq(c)}<span class="e ${clk}">⏱ ${r.corto}</span></div></div></div>`;
           }).join('') || '<div class="vacio">No hay chats aquí.</div>';
         }
 
         // "Marcar como no leído" (igual que WhatsApp): el chat vuelve a quedar con el punto verde para hacerle seguimiento después.
         // En la lista: clic derecho (PC) o dejar pulsado el chat (celular). Si ya estaba sin leer, la misma acción lo marca como leído.
         let bjFilaTimer = null, bjFilaLargo = false;
-        function bjFilaTocar(phone){ bjFilaLargo = false; clearTimeout(bjFilaTimer); bjFilaTimer = setTimeout(() => { bjFilaLargo = true; if(navigator.vibrate) try { navigator.vibrate(30); } catch(_){} bjAlternarNoLeido(phone); }, 600); }
+        function bjFilaTocar(phone){ bjFilaLargo = false; clearTimeout(bjFilaTimer); bjFilaTimer = setTimeout(() => { bjFilaLargo = true; if(navigator.vibrate) try { navigator.vibrate(30); } catch(_){} bjMenuChat(phone); }, 600); }
         function bjFilaSoltar(){ clearTimeout(bjFilaTimer); }
         function bjClicFila(phone){ if(bjFilaLargo){ bjFilaLargo = false; return; } bjAbrir(phone); }
-        function bjMenuFila(ev, phone){ ev.preventDefault(); bjAlternarNoLeido(phone); }
+        function bjMenuFila(ev, phone){ ev.preventDefault(); bjMenuChat(phone); }
         async function bjAlternarNoLeido(phone){
           const c = bjChats.find(x => x.phone === phone); if(!c) return;
           if(c.noleidos){
@@ -6564,7 +6566,7 @@
           h.innerHTML = `
             <div class="ch"><span class="volver" onclick="bjCerrar()">${BJ_SVG.atras}</span><div class="av" style="background:${bjColor(c)}">${bjEsc(bjIni(c))}</div>
               <div class="info" onclick="bjTogglePanel()"><b>${bjEsc(bjNombreChat(c))}</b><small>${bjEsc(bjIdTexto(c))} · toca para ver datos del pedido</small></div>
-              <div class="acc">${tomado ? '<button class="bt g" onclick="bjDevolver()">Devolver al bot</button><button class="bt g" onclick="bjResolver()">✓ Resuelto</button><button class="bt g" onclick="bjPerdido()">✗ Perdido</button>' : ''}<button class="bt g" onclick="bjMarcarNoLeido('${c.phone}')" title="Dejar el chat como no leído para hacerle seguimiento después">● No leído</button><button class="bt g" onclick="bjAbrirEtiquetas()">🏷 Etiquetas</button>${bjEsAdmin() ? '<button class="bt g" onclick="bjReiniciarMemoria()" title="Borra lo que el bot recuerda de este cliente (para pruebas). El chat visible no se borra.">↺ Reiniciar bot</button>' : ''}<button class="bt g" onclick="bjTogglePanel()">Pedido / lead</button></div></div>
+              <div class="acc">${tomado ? '<button class="bt g" onclick="bjDevolver()">Devolver al bot</button><button class="bt g" onclick="bjResolver()">✓ Resuelto</button>' : ''}${c.archivado ? `<button class="bt g" onclick="bjDesarchivar('${c.phone}')">↩ Sacar de archivados</button>` : `<button class="bt g" onclick="bjPerdido('${c.phone}')">✗ Perdido</button>`}<button class="bt g" onclick="bjMarcarNoLeido('${c.phone}')" title="Dejar el chat como no leído para hacerle seguimiento después">● No leído</button><button class="bt g" onclick="bjAbrirEtiquetas()">🏷 Etiquetas</button>${bjEsAdmin() ? '<button class="bt g" onclick="bjReiniciarMemoria()" title="Borra lo que el bot recuerda de este cliente (para pruebas). El chat visible no se borra.">↺ Reiniciar bot</button>' : ''}<button class="bt g" onclick="bjTogglePanel()">Pedido / lead</button></div></div>
             <div class="banda-t" onclick="bjToggleBanda()"><span class="fl" id="banda-f">${bjBandaAbierta ? '▾' : '▸'}</span><span id="banda-r"></span></div>
             <div class="banda ${bjBandaAbierta ? '' : 'cerrada'}" id="banda"></div>
             <div class="msgs" id="msgs">${bjHtmlMensajes(c)}</div>${entrada}`;
@@ -6734,15 +6736,39 @@
         async function bjTomar(){ if(await bjAccion('tomar')) await bjRecargarTodo(); }
         async function bjDevolver(){ if(confirm('¿Devolver este chat al bot? El bot volverá a contestarle al cliente.') && await bjAccion('devolver')) await bjRecargarTodo(); }
         // "Perdido": el cliente ya no va a comprar. Un toque en el motivo y listo; el bot deja de hacerle seguimiento y el reporte "Por qué no compran" usa este motivo.
-        function bjPerdido(){
+        const BJ_MOTIVO_PERDIDO = {precio: 'Le pareció caro', competencia: 'Compró en otro lado', lo_piensa: 'Lo va a pensar', otro: 'Ya no le interesó'};
+        function bjPerdido(phone){
+          phone = phone || bjSel;
           const op = [['precio', 'Le pareció caro'], ['competencia', 'Compró o cotizó en otro lado'], ['lo_piensa', 'Lo va a pensar o dejó de responder'], ['otro', 'Ya no le interesó / otro motivo']];
-          bjAbrirModal(`<h3>¿Por qué no compró?</h3><p class="sub">El bot dejará de hacerle seguimiento. Si el cliente vuelve a escribir, se reactiva solo.</p>
-            <div style="display:flex;flex-direction:column;gap:8px">${op.map(([k, t]) => `<button class="bt g" style="padding:12px;text-align:left" onclick="bjMarcarPerdido('${k}')">${t}</button>`).join('')}</div>
+          bjAbrirModal(`<h3>¿Por qué no compró?</h3><p class="sub">El chat se archiva (sale de la lista, queda en "Archivados") y el bot deja de hacerle seguimiento. Si el cliente vuelve a escribir, vuelve solo a la lista.</p>
+            <div style="display:flex;flex-direction:column;gap:8px">${op.map(([k, t]) => `<button class="bt g" style="padding:12px;text-align:left" onclick="bjMarcarPerdido('${k}','${phone}')">${t}</button>`).join('')}</div>
             <div class="acciones"><button class="bt g" onclick="bjCerrarModal()">Cancelar</button></div>`);
         }
-        async function bjMarcarPerdido(motivo){
-          bjCerrarModal();
-          if(await bjAccion('perdido', {motivo})){ tacticalAviso('Chat marcado como perdido'); await bjRecargarTodo(); }
+        async function bjMarcarPerdido(motivo, phone){
+          phone = phone || bjSel; bjCerrarModal();
+          try { await bjApi(`/api/conversaciones/${phone}/perdido`, {method:'POST', body: JSON.stringify({motivo, nombre: bjNombreUsuario()})}); }
+          catch(e){ tacticalAviso(e.message); return; }
+          tacticalAviso('Chat archivado como perdido · lo ves en el filtro "Archivados"');
+          if(bjSel === phone) bjCerrar();
+          try { bjChats = await bjApi('/api/conversaciones'); } catch(e){}
+          bjPintar(); bjAvisar();
+        }
+        async function bjDesarchivar(phone){
+          try { await bjApi(`/api/conversaciones/${phone}/desarchivar`, {method:'POST', body: JSON.stringify({nombre: bjNombreUsuario()})}); }
+          catch(e){ tacticalAviso(e.message); return; }
+          tacticalAviso('Chat devuelto a la lista');
+          try { bjChats = await bjApi('/api/conversaciones'); } catch(e){}
+          if(bjSel === phone){ bjMsgs = await bjApi(`/api/conversaciones/${phone}/mensajes`).catch(() => bjMsgs); bjPintarChat(); }
+          bjPintar();
+        }
+        // Menú de un chat de la lista (clic derecho en PC, dejar pulsado en celular): no leído, perdido/archivar.
+        function bjMenuChat(phone){
+          const c = bjChats.find(x => x.phone === phone); if(!c) return;
+          const op = (t, fn) => `<button class="bt g" style="padding:12px;text-align:left" onclick="bjCerrarModal();${fn}">${t}</button>`;
+          bjAbrirModal(`<h3>${bjEsc(bjNombreChat(c))}</h3><div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">
+            ${op(c.noleidos ? '✓ Marcar como leído' : '● Marcar como no leído', `bjAlternarNoLeido('${phone}')`)}
+            ${c.archivado ? op('↩ Sacar de archivados', `bjDesarchivar('${phone}')`) : op('✗ Perdido: ya no compra (archivar)', `bjPerdido('${phone}')`)}
+            </div><div class="acciones"><button class="bt g" onclick="bjCerrarModal()">Cancelar</button></div>`);
         }
         async function bjResolver(){ if(confirm('¿Marcar este chat como resuelto? El bot vuelve a atenderlo y se cierran los casos pendientes de este cliente.') && await bjAccion('resolver')) await bjRecargarTodo(); }
         async function bjEnviar(){
