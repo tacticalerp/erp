@@ -2569,7 +2569,26 @@ async function descargarPrueba(formato){
 function fabricaPiezasOriginales(out, opc){
   opc = opc || {};
   const PL = window.PDFLib;
-  const cacheDocs = new Map(), cacheEmb = new Map(), pdfjsDocs = new Map();
+  const cacheDocs = new Map(), cacheEmb = new Map(), pdfjsDocs = new Map(), copiadores = new Map();
+  /* Conde 2026-12-17: "no me deja descargar el montaje ni en imagen ni en PDF" (error "Array buffer allocation failed").
+     embedPage de pdf-lib copia la página con un copiador NUEVO cada vez: las fotos que comparten las mesas de trabajo de un
+     mismo .ai, y los datos de edición de Illustrator (PieceInfo/AIPrivateData, a veces cientos de MB) que cuelgan de CADA
+     página, se repetían una vez por pieza. Prueba: un archivo de 8 MB con 4 páginas daba un PDF de 32 MB; con 16 piezas
+     de un .ai pesado el PDF pasaba de 1 GB y el navegador se quedaba sin memoria. Ahora: (1) se quitan de la página lo que no
+     se dibuja (datos de Illustrator, miniatura, anotaciones) -- solo en la copia en memoria, el archivo original no se toca --
+     y (2) hay UN copiador por archivo, así lo compartido entra una sola vez (mismo resultado: 3 MB). */
+  const NO_SE_DIBUJA = ['PieceInfo', 'Thumb', 'Annots', 'B', 'Metadata', 'StructParents'];
+  function limpiarPagina(pg){ try{ NO_SE_DIBUJA.forEach(k => pg.node.delete(PL.PDFName.of(k))); }catch(e){} }
+  async function embeberPagina(src, pg, claveDoc, caja){
+    limpiarPagina(pg);
+    if(!(PL.PDFObjectCopier && PL.PDFPageEmbedder && PL.PDFEmbeddedPage)) return await out.embedPage(pg, caja);
+    let cop = copiadores.get(claveDoc);
+    if(!cop){ cop = PL.PDFObjectCopier.for(src.context, out.context); copiadores.set(claveDoc, cop); }
+    const hoja = cop.copy(pg.node);
+    const ep = PL.PDFEmbeddedPage.of(out.context.nextRef(), out, await PL.PDFPageEmbedder.for(hoja, caja));
+    await ep.embed();
+    return ep;
+  }
   const cuenta = { vector:0, foto:0, previa:0, reducida:0, raster:0, internas:0 };
   const optimizados = new Map(), avisos = [];
   const nombreDe = fuente => decodeURIComponent(String(fuente.ruta || fuente.url || 'archivo').split('/').pop().split('?').pop().replace(/^ruta=.*%2F/i, ''));
@@ -2728,6 +2747,7 @@ function fabricaPiezasOriginales(out, opc){
       if(!src){ const b = await bytesDe(f); if(!b) return 0; src = await PL.PDFDocument.load(b, { ignoreEncryption:true, updateMetadata:false }); cacheDocs.set(claveDoc, src); }
       const pg = src.getPage(f.pagina - 1), cb = pg.getCropBox();
       await aligerarPagina(src, pg, it, ctx, claveDoc);   // con las fotos ya reducidas (si este nivel las reduce)
+      limpiarPagina(pg);
       const tmp = await PL.PDFDocument.create();
       const emb = await tmp.embedPage(pg, { left:cb.x, bottom:cb.y, right:cb.x + cb.width, top:cb.y + cb.height });
       tmp.addPage([cb.width, cb.height]).drawPage(emb);
@@ -2748,7 +2768,7 @@ function fabricaPiezasOriginales(out, opc){
         if(((pg.getRotation().angle % 360) + 360) % 360 !== 0) throw new Error('página rotada');
         await aligerarPagina(src, pg, it, ctx, claveDoc);
         const cb = pg.getCropBox();
-        const emb = await out.embedPage(pg, { left:cb.x, bottom:cb.y, right:cb.x + cb.width, top:cb.y + cb.height });
+        const emb = await embeberPagina(src, pg, claveDoc, { left:cb.x, bottom:cb.y, right:cb.x + cb.width, top:cb.y + cb.height });
         const r = { tipo:'pagina', obj:emb, w:cb.width, h:cb.height, recorte:true, clase:'vector' };
         cacheEmb.set(clave, r); return r;
       }
@@ -2840,7 +2860,9 @@ async function componerPruebaOriginales(doc, piezas, msg){
 // Convierte cada página del PDF de prueba en un JPG (ppp reales en la cabecera) para impresoras donde el PDF pesado se atasca
 async function pdfAJpgs(bytes, base, ppp, msg){
   if(!window.pdfjsLib) throw new Error('pdf.js no está cargado');
-  const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(bytes) }).promise;
+  // Sin "new Uint8Array(bytes)": eso hacía una SEGUNDA copia completa del PDF (con un PDF pesado, ahí fallaba la memoria).
+  const pdf = await pdfjsLib.getDocument({ data: bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes) }).promise;
+  try{
   for(let i=1; i<=pdf.numPages; i++){
     msg.style.color = '#1e3a5f'; msg.textContent = `Convirtiendo hoja ${i} de ${pdf.numPages} a JPG CMYK…`;
     await new Promise(r=>setTimeout(r,20));
@@ -2851,9 +2873,11 @@ async function pdfAJpgs(bytes, base, ppp, msg){
     const rgba = cx.getImageData(0, 0, cv.width, cv.height).data;
     const bytes = await tacticalJpegCmyk(rgba, cv.width, cv.height, { ppp, calidad:92, progreso:f=>{ msg.textContent = `Convirtiendo hoja ${i} de ${pdf.numPages} a JPG CMYK… ${Math.round(f*100)}%`; } });
     bajar(new Blob([bytes], { type:'image/jpeg' }), base + (pdf.numPages>1 ? ' (hoja '+i+')' : '') + '.jpg');
+    pg.cleanup(); cv.width = 0; cv.height = 0;   // suelta la hoja antes de pasar a la siguiente
     await new Promise(r=>setTimeout(r,500));
   }
   return pdf.numPages;
+  } finally { try{ pdf.destroy(); }catch(e){} }
 }
 
 /* ======================= INICIO ======================= */
