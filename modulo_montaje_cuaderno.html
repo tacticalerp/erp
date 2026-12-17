@@ -280,6 +280,7 @@
     <button class="btn gris" title="Abre un archivo .montaje.json guardado antes" onclick="document.getElementById('fProyecto').click()">Abrir proyecto</button>
     <input type="file" id="fProyecto" accept=".json,.montaje" style="display:none" onchange="abrirProyecto(this.files[0]); this.value=''">
     <button class="btn verde" onclick="guardarNube()">Guardar en la nube</button>
+    <label class="sinLogoChk" style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;color:#475569;cursor:pointer;" title="Para pruebas de agencias: el montaje y la prueba de impresión salen sin el logo de Tactical"><input type="checkbox" onchange="cambiarSinLogo(this.checked)"> Sin logo de Tactical (agencia)</label>
 
   </div>
   <div id="msgGuardar" style="font-size:12.5px;font-weight:700;margin-bottom:8px;"></div>
@@ -323,6 +324,7 @@
   </div>
   <div id="pResumen" style="margin-top:10px;font-weight:700;font-size:13.5px;color:#1e3a5f;"></div>
   <div id="pVista" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;"></div>
+  <div style="margin-top:8px;"><label class="sinLogoChk" style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;color:#475569;cursor:pointer;" title="Para pruebas de agencias: el montaje y la prueba de impresión salen sin el logo de Tactical"><input type="checkbox" onchange="cambiarSinLogo(this.checked)"> Sin logo de Tactical (agencia)</label></div>
   <div class="row2"><button class="btn rojo" onclick="descargarPrueba()">Descargar PDF de prueba (tamaño real)</button> <button class="btn rojo" title="Una imagen JPG en CMYK por hoja, a 250 ppp: pesa mucho menos que el PDF y no se atasca en la impresora. La conversión de color es aproximada (sin perfil ICC)." onclick="descargarPrueba('jpg')">Descargar JPG CMYK de prueba (250 ppp)</button><span id="msgPrueba" style="font-size:12.5px;font-weight:700;"></span></div>
   <p class="hint" style="margin-top:6px">Los PDF y .ai se insertan como <b>vectores</b> (no pierden calidad) y las fotos con su <b>resolución original</b>. En automático se prueba, de menor a mayor, 22×28, 25×35, 45×30 y 50×33 cm (horizontal o vertical) y cada sección usa el más pequeño donde cabe sin reducirse, para no gastar papel de 50×33 en piezas chicas. Siempre quedan libres 4 mm como mínimo por todos los lados del papel (el margen que escribas abajo nunca baja de 0,4 cm). Se respeta la pinza de la impresora digital (5 mm del lado largo del papel, en rojo claro en la vista previa): ahí no se coloca nada. Siempre que se pueda sale a tamaño real y se juntan 2 páginas por hoja; solo si una pieza excede el máximo de impresión (50×33, por ejemplo una caja de 60×45) se reduce, y entonces el resumen y el PDF lo avisan en rojo con el porcentaje. Las medidas de arriba (ancho y alto) solo se usan con «Medida fija».</p>
 
@@ -1348,11 +1350,16 @@ function actualizarResumenes(){
   const pl = (typeof planificarHojas==='function') ? planificarHojas() : null;
   set('rPrueba', pl && pl.total ? `${pl.hojas.length} hoja(s): ${resumenPapeles(pl)}` : '');
 }
-function renderTodo(){ actualizarResumenes(); infoAnillos(); renderPool(); renderSlots(); dibujarMontaje(); if(typeof planPrueba==='function') planPrueba(); }
+function renderTodo(){ sincronizarSinLogo(); actualizarResumenes(); infoAnillos(); renderPool(); renderSlots(); dibujarMontaje(); if(typeof planPrueba==='function') planPrueba(); }
 
 /* ======================= DIBUJO DEL MONTAJE ======================= */
 const LW = 2400;               // ancho del lienzo en px
 let logoImg = null;
+/* Conde 2026-12-17: "un botón que elimine el logo de Tactical, para pruebas de agencias donde no puede ir nuestro logo".
+   S.sinLogo viaja con el proyecto guardado; sin logo, el encabezado del montaje y de la prueba simplemente no lo dibuja. */
+function logoParaSalida(){ return S.sinLogo ? null : logoImg; }
+function cambiarSinLogo(v){ S.sinLogo = !!v; sincronizarSinLogo(); dibujarMontaje(); if(typeof planPrueba==='function') planPrueba(); }
+function sincronizarSinLogo(){ document.querySelectorAll('.sinLogoChk input').forEach(c => { c.checked = !!S.sinLogo; }); }
 function pieza(w,h){ return { w, h }; }
 
 // Cada sección del cuaderno (carátulas, guardas, cada inserto, hoja interior) va en su propia fila, bien separada.
@@ -1623,7 +1630,8 @@ function dibujarMontaje(opts){
     'final, es responsabilidad del cliente revisar textos, colores, fotografías, etc.',
     'No asumimos costos por cualquier error que tenga el arte una vez sea aprobado.'];
   aviso.forEach((t,i)=>cx.fillText(t, 780, 190 + i*66));
-  if(logoImg){ const lw = 560, lh = lw*logoImg.naturalHeight/logoImg.naturalWidth; cx.drawImage(logoImg, LW-lw-110, 130, lw, lh); }
+  const logoM = logoParaSalida();
+  if(logoM){ const lw = 560, lh = lw*logoM.naturalHeight/logoM.naturalWidth; cx.drawImage(logoM, LW-lw-110, 130, lw, lh); }
 
   // --- leyenda para el cliente ---
   cx.textAlign = 'left'; cx.fillStyle = '#475569'; cx.font = '28px Arial, sans-serif';
@@ -2452,7 +2460,7 @@ async function descargarPrueba(formato){
   const doc = new jsPDF({ unit:'mm', format:[h0.W*mm, h0.H*mm], orientation: h0.W >= h0.H ? 'l' : 'p' });
   let W = h0.W*mm, H = h0.H*mm;
   let logoUrl = null;
-  if(logoImg){ const c = document.createElement('canvas'); c.width = logoImg.naturalWidth; c.height = logoImg.naturalHeight; c.getContext('2d').drawImage(logoImg,0,0); logoUrl = c.toDataURL('image/png'); }
+  if(logoParaSalida()){ const c = document.createElement('canvas'); c.width = logoImg.naturalWidth; c.height = logoImg.naturalHeight; c.getContext('2d').drawImage(logoImg,0,0); logoUrl = c.toDataURL('image/png'); }
   const recorta = (t, maxW)=>{ while(doc.getTextWidth(t) > maxW && t.length > 6) t = t.slice(0,-2); return t; };
   const piezasPrueba = [];
   for(let n=0; n<pl.hojas.length; n++){
@@ -2463,7 +2471,7 @@ async function descargarPrueba(formato){
     if(n>0) doc.addPage([W, H], W >= H ? 'l' : 'p');
     // encabezado: logo, sección y datos del trabajo
     if(logoUrl){ const lw = 38, lh = lw*logoImg.naturalHeight/logoImg.naturalWidth; doc.addImage(logoUrl, 'PNG', xo+m, yo+m, lw, lh, undefined, 'FAST'); }
-    doc.setFont('helvetica','bold'); doc.setFontSize(12); doc.setTextColor(30,30,30); doc.text(recorta((h.num||(h.gi+1))+'. '+h.g.titulo, Wu-2*m-44-52), xo+m+44, yo+m+8);
+    doc.setFont('helvetica','bold'); doc.setFontSize(12); doc.setTextColor(30,30,30); doc.text(recorta((h.num||(h.gi+1))+'. '+h.g.titulo, Wu-2*m-(logoUrl?44:0)-52), xo+m+(logoUrl?44:0), yo+m+8);
     doc.setFont('helvetica','normal'); doc.setFontSize(8); doc.setTextColor(110,110,110);
     doc.text(`${S.cliente||''}${S.ot?' · '+(/^ot/i.test(S.ot)?S.ot:'OT '+S.ot):''} · ${fechaHoyLarga()}`, W-m, yo+m+5, { align:'right' });
     doc.text('Prueba de impresión a tamaño real · papel ' + fmtCm(h.W) + ' x ' + fmtCm(h.H) + ' cm' + (h.escala<0.999 ? ' (reducida al '+Math.round(h.escala*100)+'%)' : ''), W-m, yo+m+9.5, { align:'right' });
