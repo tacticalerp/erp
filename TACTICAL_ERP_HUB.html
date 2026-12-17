@@ -2810,7 +2810,7 @@
     <script src="tactical-supabase.js?v=20261214a"></script>
     <script src="tactical-bot.js?v=20260904a"></script>
     <script src="precios_tactical.js?v=20261212b"></script>
-<script src="tactical-avanzado.js?v=20261211a"></script>
+<script src="tactical-avanzado.js?v=20261216a"></script>
 <script src="tactical-ui.js?v=20261212a"></script>
 <script src="tactical-indicadores.js?v=20261130b"></script>
     <script src="troqueles_tactical.js?v=20261114a"></script>
@@ -7050,7 +7050,7 @@
               <h3 style="font-size:.92rem;margin:12px 0 2px">Fotos en Supabase (bucket del bot)</h3>
               ${sp ? `${barra(sp.usadoBytes / sp.presupuestoBytes * 100, col(sp.usadoBytes / sp.presupuestoBytes * 100))}<div style="font-size:.85rem">${bjMB(sp.usadoBytes)} de ${bjMB(sp.presupuestoBytes)} de presupuesto (el plan gratis trae 1 GB de almacenamiento en total, compartido con el resto del ERP). Retención: 30 días; 180 si el pedido se aprobó.</div>` : '<p class="sub">No se pudo consultar Supabase.</p>'}
               <h3 style="font-size:.92rem;margin:12px 0 2px">Gasto de IA (tokens) — estimado</h3>
-              ${gs ? `<div style="font-size:.85rem">Hoy: <b>US$ ${gs.hoy.usd.toFixed(2)}</b> en ${gs.hoy.llamadas} llamadas al modelo (aviso por correo si pasa de US$ ${gs.topeUsd}).<br><span style="color:#667781">Últimos días: ${gs.ultimosDias.map(d => d.fecha.slice(5) + ' US$ ' + d.usd.toFixed(2)).join(' · ') || '—'}</span></div>` : '<p class="sub">Aún no hay datos de gasto.</p>'}
+              ${gs ? `<div style="font-size:.85rem">Hoy: <b>US$ ${gs.hoy.usd.toFixed(2)}</b> en ${gs.hoy.llamadas} llamadas al modelo (aviso por correo si pasa de US$ ${gs.topeUsd}).<br><span style="color:#667781">Últimos días: ${gs.ultimosDias.map(d => d.fecha.slice(5) + ' US$ ' + d.usd.toFixed(2)).join(' · ') || '—'}</span>${gs.ultimosDias.some(d => d.mensajes) ? '<br><span style="color:#667781;font-size:.78rem">Por día (llamadas por mensaje · caché acertada · razonando): ' + gs.ultimosDias.filter(d => d.mensajes).map(d => d.fecha.slice(5) + ' ' + d.llamadasPorMensaje + ' · ' + d.aciertoCachePct + '% · ' + d.pensandoPct + '%').join(' | ') + '</span>' : ''}</div>` : '<p class="sub">Aún no hay datos de gasto.</p>'}
               <h3 style="font-size:.92rem;margin:12px 0 2px">Respaldo de chats y pedidos</h3>
               <p class="sub" style="margin-bottom:6px">Cada semana se guarda una copia comprimida de los chats, el contexto del bot, los pedidos y las etiquetas en Supabase (se conservan las últimas 8). Las fotos no se incluyen: ya están en Supabase.</p>
               ${rb && rb.length ? `<div style="font-size:.85rem">Último respaldo: <b>${new Date(rb[0].creado || Date.now()).toLocaleString('es-CO')}</b>${rb[0].bytes ? ' · ' + bjMB(rb[0].bytes) : ''} · ${rb.length} guardado(s)</div>` : '<div style="font-size:.85rem;color:#c53030">Todavía no hay respaldos. Se hace el primero automáticamente, o puedes hacerlo ahora.</div>'}
@@ -11141,6 +11141,7 @@
           cotRefrescarBannerComparacion();
         }
         function cotOnLineaProductoChange(){
+          setTimeout(() => { if(typeof cotPoblarSelectFoto === 'function') cotPoblarSelectFoto(); }, 0);
           const lp = document.getElementById("cot-lineaProducto").value;
           const sel = document.getElementById("cot-encuadernacionTipo");
           sel.innerHTML = "";
@@ -11984,22 +11985,53 @@
           if(!sel) return;
           const actual = sel.value;
           const fichas = db_fototeca.filter(x => x.lineaBase==='cuadernos' && x.clave!=='cuadernos');
-          let opciones = '<option value="">📷 Automática (foto base de Cuadernos)</option>';
+          const auto = cotFotoAutomatica();
+          const nomLinea = (COT_FOTO_LINEAS[cotLineaProductoActual()] || {}).nombre || 'Cuadernos';
+          let opciones = '<option value="">📷 Automática — ' + (auto ? medidorEsc(auto.label || auto.clave) : 'sin foto de ' + nomLinea + ' en Fototeca') + '</option>';
           fichas.forEach(f => { opciones += `<option value="${f.clave}">${f.foto?'●':'○ (sin foto)'} ${f.label||f.clave}</option>`; });
           sel.innerHTML = opciones;
           if([...sel.options].some(o=>o.value===actual)) sel.value = actual;
+        }
+        /* Conde 2026-12-16: "este es un cuaderno escolar... muy diferente del anillado, así que no puede tomar la foto de los
+           cuadernos anillados". La foto automática ya no es siempre la ficha base 'cuadernos' (que es de anillados): se busca
+           en Fototeca una ficha de Cuadernos cuyo nombre corresponda a la línea elegida (Escolar, Agenda, Libreta), prefiriendo
+           la que además nombre la encuadernación (grapa, hilo...). Solo el Cuaderno Anillado usa la ficha base. Si no hay foto
+           de esa línea, el PDF sale SIN foto (mejor que con la de otro producto) y el selector lo dice. */
+        const COT_FOTO_LINEAS = {
+          cuaderno_anillado: {nombre:'Cuaderno Anillado', palabras:['anillad'], base:true},
+          escolar: {nombre:'Cuaderno Escolar', palabras:['escolar']},
+          agenda_ejecutiva: {nombre:'Agenda Ejecutiva', palabras:['agenda']},
+          libretas: {nombre:'Libretas', palabras:['libreta']},
+        };
+        document.addEventListener('change', e => { if(e.target && e.target.id === 'cot-encuadernacionTipo' && typeof cotPoblarSelectFoto === 'function') cotPoblarSelectFoto(); });
+        function cotLineaProductoActual(){ const lp = document.getElementById('cot-lineaProducto'); return lp ? lp.value : 'cuaderno_anillado'; }
+        function cotFotoAutomatica(){
+          const cfg = COT_FOTO_LINEAS[cotLineaProductoActual()] || COT_FOTO_LINEAS.cuaderno_anillado;
+          const norm = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+          const enc = document.getElementById('cot-encuadernacionTipo');
+          const encTxt = enc && enc.selectedIndex >= 0 ? norm(enc.options[enc.selectedIndex].text) : '';
+          const candidatas = (typeof db_fototeca !== 'undefined' ? db_fototeca : []).filter(x => x.lineaBase === 'cuadernos' && x.clave !== 'cuadernos' && (x.foto || x.video)
+            && cfg.palabras.some(w => norm((x.label || '') + ' ' + x.clave).includes(w)));
+          const conFoto = candidatas.filter(x => x.foto);
+          const lista = conFoto.length ? conFoto : candidatas;
+          const exacta = encTxt ? lista.find(x => norm(x.label || x.clave).includes(encTxt)) : null;
+          if(exacta || lista[0]) return exacta || lista[0];
+          if(cfg.base){ const b = fototecaItem('cuadernos'); if(b && (b.foto || b.video)) return b; }
+          return null;
         }
         function cotFotoElegidaUrl(){
           const sel = document.getElementById('cot-fotoElegida');
           const clave = sel ? sel.value : '';
           if(clave){ const item = fototecaItem(clave); if(item && item.foto) return item.foto; }
-          return tacticalObtenerFotoProducto('cuadernos');
+          const auto = cotFotoAutomatica();
+          return auto ? (auto.foto || null) : null;
         }
         function cotVideoElegidoUrl(){
           const sel = document.getElementById('cot-fotoElegida');
           const clave = sel ? sel.value : '';
           if(clave){ const item = fototecaItem(clave); if(item && item.video) return item.video; }
-          return tacticalObtenerVideoProducto('cuadernos');
+          const auto = cotFotoAutomatica();
+          return auto ? (auto.video || null) : null;
         }
         async function cotGuardarYGenerarPDF(){
           if(!cotUltimoResultado){ tacticalAviso("Primero presiona 'Calcular Cotización'."); return; }
