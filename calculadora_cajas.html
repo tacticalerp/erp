@@ -358,8 +358,8 @@
 <script src="tactical-supabase.js?v=20261212c"></script>
 <script src="tactical-bot.js?v=20260904a"></script>
 <script src="precios_tactical.js?v=20261212b"></script>
-<script src="tactical-cotizacion-pdf.js?v=20261218a"></script>
-<script src="tactical-avanzado.js?v=20261218a"></script>
+<script src="tactical-cotizacion-pdf.js?v=20261218b"></script>
+<script src="tactical-avanzado.js?v=20261218b"></script>
 <script src="tactical-ui.js?v=20261212a"></script>
 <script src="calculadora_comun.js?v=20261212a"></script>
 <script src="troqueles_tactical.js?v=20261114a"></script>
@@ -1026,7 +1026,7 @@ async function guardarCotizacionClick(){
   // Conde 2026-10-16: aviso de confirmación (solo si Supabase confirmó el guardado).
   tacticalAnunciarCotizacionGuardada(oppGuardadoOk, ot, cli.empresa, ultimoResultado.precioFinalTotal, (desgloseGuardadoOk ? null : 'El desglose editable no se pudo guardar (la cotización sí quedó en el CRM).'));
 
-  const lineasPdf = [{linea:'cajas', params: ultimoParams, desc, cantidad: ultimoParams.cantidad, monto: Math.round(ultimoResultado.precioVentaUnitario*ultimoParams.cantidad*(ultimoResultado.aplicaIva?1.19:1)), precioUnitario: ultimoResultado.precioVentaUnitario, fotoUrl: fotoParaCotizacion('cajas'), videoUrl: videoParaCotizacion('cajas')}];
+  const lineasPdf = [{linea:'cajas', params: ultimoParams, resultado: ultimoResultado, desc, cantidad: ultimoParams.cantidad, monto: Math.round(ultimoResultado.precioVentaUnitario*ultimoParams.cantidad*(ultimoResultado.aplicaIva?1.19:1)), precioUnitario: ultimoResultado.precioVentaUnitario, fotoUrl: fotoParaCotizacion('cajas'), videoUrl: videoParaCotizacion('cajas')}];
   imprimirPDFCliente({
     ot, fecha: new Date(), vendedor, cliente: {empresa: cli.empresa, encargado: cli.nombre, telefono: cli.wp, correo: cli.correo},
     lineas: lineasPdf,
@@ -1224,7 +1224,7 @@ async function iniciarOAgregarPedido(){
     planoCorte = ultimoResultado.detalleMaterial.planoCorte || null;
   }
   const recomendaciones = RECOMENDACIONES_PRODUCCION.filter(reg=>reg.aplica(ultimoResultado)).map(reg=>typeof reg.texto==='function'?reg.texto(ultimoResultado):reg.texto);
-  const nuevaLinea = { linea:'cajas', desc, cantidad: ultimoParams.cantidad, monto: Math.round(ultimoResultado.precioFinalTotal), precioUnitario: ultimoResultado.precioVentaUnitario, maquina, material, nPliegos, planoCorte, recomendaciones, fotoUrl: fotoParaCotizacion('cajas'), videoUrl: videoParaCotizacion('cajas'), params: ultimoParams, resultado: ultimoResultado };
+  const nuevaLinea = { linea:'cajas', destacados: tacticalCotDestacados('cajas', ultimoParams, ultimoResultado), desc, cantidad: ultimoParams.cantidad, monto: Math.round(ultimoResultado.precioFinalTotal), precioUnitario: ultimoResultado.precioVentaUnitario, maquina, material, nPliegos, planoCorte, recomendaciones, fotoUrl: fotoParaCotizacion('cajas'), videoUrl: videoParaCotizacion('cajas'), params: ultimoParams, resultado: ultimoResultado };
   let mensajePedido;
   if(pedidoLineaEditando !== null && pd.lineas[pedidoLineaEditando]){
     pd.lineas[pedidoLineaEditando] = nuevaLinea;
@@ -1265,7 +1265,7 @@ async function cerrarPedido(){
   const cliPd = db_clientes.find(c=>c.id===pd.idCli) || {empresa:pd.nombreCli, nombre:'', wp:'', correo:''};
   imprimirPDFCliente({
     ot: pd.ot, fecha: new Date(), vendedor: pd.vendedor, cliente: {empresa: cliPd.empresa, encargado: cliPd.nombre, telefono: cliPd.wp, correo: cliPd.correo},
-    lineas: pd.lineas.map(l=>({linea:l.linea, params:l.params, desc:l.desc, cantidad:l.cantidad, monto:l.monto, precioUnitario:l.precioUnitario, fotoUrl:l.fotoUrl, videoUrl:l.videoUrl})),
+    lineas: pd.lineas.map(l=>({linea:l.linea, params:l.params, destacados:l.destacados, desc:l.desc, cantidad:l.cantidad, monto:l.monto, precioUnitario:l.precioUnitario, fotoUrl:l.fotoUrl, videoUrl:l.videoUrl})),
     total: montoTotal, aplicaIva: pd.aplicaIva, mostrarTotal,
   });
 }

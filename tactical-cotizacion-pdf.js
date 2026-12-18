@@ -221,10 +221,80 @@ function tacticalCotArticulo(linea, params){
   return ({bolsas:'una bolsa', cajas:'una caja', carpetas:'una carpeta', cubo_rubik:'un cubo Rubik', rompecabezas:'un rompecabezas',
     volantes:'un impreso', promocionales:'un producto', universal:'un producto', manual:'un producto'})[linea] || 'un producto';
 }
-// Datos clave que se ven en la página 1 (máximo 4). Hoy: Cuadernos. Las demás líneas se agregan una por una.
-function tacticalCotDestacados(linea, params){
+// Etiquetas cortas para la página 1.
+function tqPapelChip(s){
+  if(typeof s !== 'string' || !s.includes('__')) return '';
+  const [n, g] = s.split('__');
+  return `${n}${g ? ' ' + g + ' g' : ''}`;
+}
+function tqTintasChip(t, r){
+  t = Number(t) || 0; r = Number(r) || 0;
+  if(!t && !r) return '';
+  const n = x => x >= 4 ? 'Full color' : (x === 1 ? '1 tinta' : `${x} tintas`);
+  if(!r) return n(t);
+  if(t === r) return `${n(t)} por ambas caras`;
+  return `${n(t)} / ${n(r).toLowerCase()} atrás`;
+}
+function tqNum(v){ return String(v).replace('.', ','); }
+// Datos clave que se ven en la página 1 (máximo 5), los que el cliente suele preguntar en cada producto
+// (Conde 2026-12-18). params = datos del formulario; resultado = cálculo (trae el troquel con sus medidas).
+function tacticalCotDestacados(linea, params, resultado){
   const p = params || {};
+  const r = resultado || {};
+  const t = r.troquel || null;
   const out = [];
+  const add = x => { if(x) out.push(x); };
+  if(linea === 'bolsas'){
+    const c = t ? (t.profundo != null ? t.profundo : t.largo) : p.fuelleBolsa;
+    if(t && t.ancho != null && t.alto != null) add(`${tqNum(t.ancho)} × ${tqNum(t.alto)}${c != null ? ' × ' + tqNum(c) : ''} cm`);
+    add(tqPapelChip(p.sustrato));
+    add(tqTintasChip(p.tintasTiro, p.tintasRetiro));
+    add(({corona:'Manija de cordón', entorchado:'Manija de papel entorchado'})[p.tipoAgarradera]);
+    if(p.plastificado) add('Plastificada');
+  } else if(linea === 'cajas'){
+    const c = t ? (t.profundo != null ? t.profundo : t.largo) : null;
+    if(t && t.ancho != null && t.alto != null) add(`${tqNum(t.ancho)} × ${tqNum(t.alto)}${c != null ? ' × ' + tqNum(c) : ''} cm`);
+    add(tqPapelChip(p.sustrato));
+    add(tqTintasChip(p.tintasTiro, p.tintasRetiro));
+  } else if(linea === 'carpetas'){
+    const b = (t && t.bolsillos) || p.custBolsillos;
+    const prof = (t && t.profundidadBolsillo) || p.custProfundidad;
+    if(b) add(`${b} ${b > 1 ? 'bolsillos' : 'bolsillo'}${prof ? ' de ' + tqNum(prof) + ' cm' : ''}`);
+    add(tqPapelChip(p.sustrato));
+    add(tqTintasChip(p.tintasTiro, p.tintasRetiro));
+    if(p.plastificado) add(Number(p.carasPlastificado) === 2 ? 'Plastificada por ambas caras' : 'Plastificada');
+  } else if(linea === 'cubo_rubik'){
+    if(p.caras) add(`${p.caras} ${Number(p.caras) === 1 ? 'cara personalizada' : 'caras personalizadas'}`);
+    add(p.conCaja ? 'Con caja de empaque impresa' : 'Sin caja de empaque');
+  } else if(linea === 'rompecabezas'){
+    if(t && t.fichas) add(`${t.fichas} piezas`);
+    const an = p.troquelEsNuevo ? p.anchoNuevoCm : (t && t.ancho), al = p.troquelEsNuevo ? p.altoNuevoCm : (t && t.alto);
+    if(an && al) add(`${tqNum(an)} × ${tqNum(al)} cm`);
+    add(tqPapelChip(p.sustrato));
+    if(p.usarMarco) add('Con marco');
+  } else if(linea === 'volantes'){
+    if(r.esMultiItem){
+      const n = (r.detallesItems || []).length;
+      add(n ? `Kit de ${n} piezas impresas` : 'Kit de piezas impresas');
+    } else {
+      if(r.esIman || p.modoCalc === 'iman') add('Imán');
+      if(p.ancho && p.alto) add(`${tqNum(p.ancho)} × ${tqNum(p.alto)} cm`);
+      add(tqPapelChip(p.sustrato));
+      add(tqTintasChip(p.tintasTiro, p.tintasRetiro));
+      if(p.esPlegable) add(({2:'Díptico', 3:'Tríptico'})[Number(p.secciones)] || `Plegable en ${p.secciones} cuerpos`);
+      if(p.plastificado) add(Number(p.carasPlastificado) === 2 ? 'Plastificado por ambas caras' : 'Plastificado');
+    }
+  } else if(linea === 'universal'){
+    if(p.ancho && p.alto) add(`${tqNum(p.ancho)} × ${tqNum(p.alto)} cm`);
+    const comps = p.componentes || [];
+    const pags = comps.filter(c => c && c.tipo === 'cuadernillo').reduce((s, c) => s + (Number(c.paginas) || 0), 0);
+    if(pags) add(`${pags} páginas`);
+    else { const h = comps.find(c => c && c.tipo === 'hojas' && Number(c.hojas) > 1); if(h) add(`${h.hojas} hojas`); }
+    add(({dura:'Tapa dura', blanda:'Tapa blanda'})[p.tapaTipo]);
+    if(p.anillado) add('Anillo doble O');
+    if(comps[0]) add(tqPapelChip(comps[0].sustrato));
+  }
+  if(out.length) return out.slice(0, 5);
   if(linea === 'cuadernos' && p.lineaProducto){
     if(p.anchoCm && p.altoCm) out.push(`${String(p.anchoCm).replace('.', ',')} × ${String(p.altoCm).replace('.', ',')} cm`);
     const tapa = ({dura:'Tapa dura', semidura:'Tapa semidura', blanda:'Tapa blanda'})[p.tapaTipo];
@@ -307,7 +377,7 @@ function tacticalCotProductoDesdeLinea(l, aplicaIva){
   }
   return {
     titulo: tit, detalle: det, fichaFilas,
-    destacados: l.destacados || tacticalCotDestacados(l.linea, l.params),
+    destacados: l.destacados || tacticalCotDestacados(l.linea, l.params, l.resultado),
     articulo: tacticalCotArticulo(l.linea, l.params), linea: l.linea || '',
     fotoUrl: l.fotoUrl || '', videoUrl: l.videoUrl || '',
     filas: [{ cantidad: cant, unitario: unit, total: l.monto }],
@@ -435,7 +505,7 @@ function tacticalCotPdfHtml(d){
       ${tarjetasHtml}
       <div class="tq-cta">
         ${btnAprobar(variasCant ? 'Se abre el chat con la OT; solo escribe la cantidad que elegiste.' : 'Se abre el chat con la OT lista para confirmar.')}
-        ${p.videoUrl ? `<a class="tq-yt" href="${p.videoUrl}">${TQ_YT_SVG(38, 27)}<div><b>Mira un video de ${tqEsc(p.articulo)} similar al que quieres</b><span>Así se ve terminado · en YouTube</span></div></a>` : ''}
+        ${p.videoUrl ? `<a class="tq-yt" href="${p.videoUrl}">${TQ_YT_SVG(38, 27)}<div><b>Mira un video de ${tqEsc(p.articulo)} similar ${/^una /.test(p.articulo) ? 'a la' : 'al'} que quieres</b><span>Así se ve terminado · en YouTube</span></div></a>` : ''}
       </div>
       ${finalHtml}
       <div class="tq-aviso"><div class="t">¿Sabías que también<br><em>hacemos esto con tu marca?</em></div>
@@ -452,7 +522,7 @@ function tacticalCotPdfHtml(d){
       return `<div class="tq-item${p.fotoUrl ? '' : ' sin-foto'}">
         ${p.fotoUrl ? `<div class="tq-item-foto"><img src="${p.fotoUrl}" alt=""></div>` : ''}
         <div><div class="tq-item-nom tq-c">${tqNeg(p.titulo)}</div>${chips}
-          ${p.videoUrl ? `<a class="tq-item-video" href="${p.videoUrl}">${TQ_YT_ROJO} Mira un video de ${tqEsc(p.articulo)} similar al que quieres</a>` : ''}</div>
+          ${p.videoUrl ? `<a class="tq-item-video" href="${p.videoUrl}">${TQ_YT_ROJO} Mira un video de ${tqEsc(p.articulo)} similar ${/^una /.test(p.articulo) ? 'a la' : 'al'} que quieres</a>` : ''}</div>
         ${col('Cantidad', f => Number(f.cantidad).toLocaleString('es-CO'))}
         ${col('Por unidad', f => fmt(f.unitario), notaPrecio)}
         ${col('Total', f => fmt(f.total), notaTotal, 'total')}

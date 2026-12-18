@@ -331,7 +331,7 @@
 <script src="tactical-bot.js?v=20260904a"></script>
 <script src="precios_promocionales.js?v=20260919a"></script>
 <script src="precios_tactical.js?v=20261212b"></script>
-<script src="tactical-cotizacion-pdf.js?v=20261218a"></script>
+<script src="tactical-cotizacion-pdf.js?v=20261218b"></script>
 <script src="tactical-ui.js?v=20261212a"></script>
 <script src="calculadora_comun.js?v=20261212a"></script>
 <script>
@@ -676,7 +676,7 @@ async function guardarCotizacionClick(){
   tacticalAnunciarCotizacionGuardada(oppGuardadoOk, ot, cli.empresa, ultimoResultado.precioFinalTotal, (desgloseGuardadoOk ? null : 'El desglose editable no se pudo guardar (la cotización sí quedó en el CRM).'));
 
   // Conde 2026-09-25: si hay "Extra / Ajuste adicional", sale como su propia línea del PDF.
-  const lineasPdf = [{linea:'promocionales', params: ultimoParams, desc: ultimoResultado.descripcion, cantidad: ultimoParams.cantidad, monto: Math.round(ultimoResultado.precioVentaUnitario*ultimoParams.cantidad*(ultimoResultado.aplicaIva?1.19:1)), precioUnitario: ultimoResultado.precioVentaUnitario, fotoUrl: ultimoParams.fotoUrl}];
+  const lineasPdf = [{linea:'promocionales', params: ultimoParams, resultado: ultimoResultado, desc: ultimoResultado.descripcion, cantidad: ultimoParams.cantidad, monto: Math.round(ultimoResultado.precioVentaUnitario*ultimoParams.cantidad*(ultimoResultado.aplicaIva?1.19:1)), precioUnitario: ultimoResultado.precioVentaUnitario, fotoUrl: ultimoParams.fotoUrl}];
   if(ultimoResultado.extraCantidad > 0){
     lineasPdf.push({desc: ultimoResultado.extraDescripcion||'Extra adicional', cantidad: ultimoResultado.extraCantidad, monto: Math.round(ultimoResultado.extraSubtotal*(ultimoResultado.aplicaIva?1.19:1)), precioUnitario: ultimoResultado.extraValorUnitario});
   }
@@ -844,7 +844,7 @@ async function iniciarOAgregarPedido(){
     pd = { ot: await siguienteOT(), idCli: cli.id, nombreCli: tacticalNombreCliente(cli), vendedor, lineas: [], creado: new Date().toISOString(), aplicaIva: ultimoResultado.aplicaIva };
   }
 
-  const nuevaLinea = { linea:'promocionales', desc: ultimoResultado.descripcion, cantidad: ultimoParams.cantidad, monto: Math.round(ultimoResultado.precioFinalTotal), precioUnitario: ultimoResultado.precioVentaUnitario, maquina: null, material: null, nPliegos: null, fotoUrl: ultimoParams.fotoUrl, params: ultimoParams, resultado: ultimoResultado };
+  const nuevaLinea = { linea:'promocionales', destacados: tacticalCotDestacados('promocionales', ultimoParams, ultimoResultado), desc: ultimoResultado.descripcion, cantidad: ultimoParams.cantidad, monto: Math.round(ultimoResultado.precioFinalTotal), precioUnitario: ultimoResultado.precioVentaUnitario, maquina: null, material: null, nPliegos: null, fotoUrl: ultimoParams.fotoUrl, params: ultimoParams, resultado: ultimoResultado };
   let mensajePedido;
   if(pedidoLineaEditando !== null && pd.lineas[pedidoLineaEditando]){
     pd.lineas[pedidoLineaEditando] = nuevaLinea;
@@ -888,7 +888,7 @@ async function cerrarPedido(){
   imprimirPDFCliente({
     ot: pd.ot, fecha: new Date(), vendedor: pd.vendedor, cliente: {empresa: cliPd.empresa, encargado: cliPd.nombre, telefono: cliPd.wp, correo: cliPd.correo},
     lineas: pd.lineas.flatMap(l=>{
-      const base = {linea:l.linea, params:l.params, desc:l.desc, cantidad:l.cantidad, monto:l.monto, precioUnitario:l.precioUnitario, fotoUrl:l.fotoUrl};
+      const base = {linea:l.linea, params:l.params, destacados:l.destacados, desc:l.desc, cantidad:l.cantidad, monto:l.monto, precioUnitario:l.precioUnitario, fotoUrl:l.fotoUrl};
       if(l.resultado && l.resultado.extraCantidad > 0){
         const aplicaIvaL = l.resultado.aplicaIva;
         base.monto = Math.round(l.precioUnitario*l.cantidad*(aplicaIvaL?1.19:1));

@@ -2810,8 +2810,8 @@
     <script src="tactical-supabase.js?v=20261214a"></script>
     <script src="tactical-bot.js?v=20260904a"></script>
     <script src="precios_tactical.js?v=20261212b"></script>
-    <script src="tactical-cotizacion-pdf.js?v=20261218a"></script>
-<script src="tactical-avanzado.js?v=20261218a"></script>
+    <script src="tactical-cotizacion-pdf.js?v=20261218b"></script>
+<script src="tactical-avanzado.js?v=20261218b"></script>
 <script src="tactical-ui.js?v=20261212a"></script>
 <script src="tactical-indicadores.js?v=20261130b"></script>
     <script src="troqueles_tactical.js?v=20261114a"></script>
@@ -9945,7 +9945,7 @@
           const cli = db_clientes.find(c => c.id === opp.idCli) || {empresa: opp.nombreCli, nombre:'', wp:'', correo:''};
           const cotG = db_cotizaciones.find(c => c.idOpp === opp.id) || null;
           const lineas = (opp.lineas && opp.lineas.length)
-            ? opp.lineas.map(l => ({linea:l.linea, params:l.params, desc:l.desc, cantidad:l.cantidad, monto:l.monto, precioUnitario:l.precioUnitario, fotoUrl:l.fotoUrl, videoUrl:l.videoUrl}))
+            ? opp.lineas.map(l => ({linea:l.linea, params:l.params, destacados:l.destacados, desc:l.desc, cantidad:l.cantidad, monto:l.monto, precioUnitario:l.precioUnitario, fotoUrl:l.fotoUrl, videoUrl:l.videoUrl}))
             : [{linea: opp.linea, params: (cotG && cotG.params) || opp.cotParams, desc: opp.desc, cantidad: opp.cantidad||1, monto: opp.monto,
                 precioUnitario: cotG && cotG.resultado ? cotG.resultado.precioVentaUnitario : undefined, fotoUrl: cotG ? cotG.fotoUrl : undefined, videoUrl: cotG ? cotG.videoUrl : undefined}];
           verPDFGenerico({
@@ -12286,7 +12286,7 @@
             tacticalAviso(`Pedido ${pd.ot} guardado en el CRM — 1 producto, total ${cotFormatoCop(montoTotal)}.`);
             verPDFGenerico({
               ot: pd.ot, fecha: new Date(), vendedor: pd.vendedor, cliente: {empresa: cliPd.empresa, encargado: cliPd.nombre, telefono: cliPd.wp, correo: cliPd.correo},
-              lineas: [{linea:l.linea, params:l.params, desc:l.desc, cantidad:l.cantidad, monto:l.monto, precioUnitario:l.precioUnitario, fotoUrl:l.fotoUrl, videoUrl:l.videoUrl}],
+              lineas: [{linea:l.linea, params:l.params, destacados:l.destacados, desc:l.desc, cantidad:l.cantidad, monto:l.monto, precioUnitario:l.precioUnitario, fotoUrl:l.fotoUrl, videoUrl:l.videoUrl}],
               total: montoTotal, aplicaIva: pd.aplicaIva,
               mockupHtml: cotMockupPdfHtml([l.params]),
             });
@@ -12312,7 +12312,7 @@
           });
           verPDFGenerico({
             ot: pd.ot, fecha: new Date(), vendedor: pd.vendedor, cliente: {empresa: cliPd.empresa, encargado: cliPd.nombre, telefono: cliPd.wp, correo: cliPd.correo},
-            lineas: pd.lineas.map(l=>({linea:l.linea, params:l.params, desc:l.desc, cantidad:l.cantidad, monto:l.monto, precioUnitario:l.precioUnitario, fotoUrl:l.fotoUrl, videoUrl:l.videoUrl})),
+            lineas: pd.lineas.map(l=>({linea:l.linea, params:l.params, destacados:l.destacados, desc:l.desc, cantidad:l.cantidad, monto:l.monto, precioUnitario:l.precioUnitario, fotoUrl:l.fotoUrl, videoUrl:l.videoUrl})),
             total: montoTotal, aplicaIva: pd.aplicaIva, mostrarTotal: mostrarTotalCierre,
             mockupHtml: cotMockupPdfHtml(pd.lineas.map(l => l.params)),
           });

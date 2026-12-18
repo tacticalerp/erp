@@ -804,7 +804,7 @@ function tacticalCantPdfHtml(d){
     const p0 = ((d.opciones || [])[0] || {}).params || {};
     const conIvaN = (d.opciones || []).every(o => o.resultado.aplicaIva !== false);
     const desc = linea === 'cuadernos' ? (d.descripcion || '') : (String(d.titulo || 'Producto') + (d.descripcion ? ' — ' + d.descripcion : ''));
-    const prod = tacticalCotProductoDesdeLinea({ linea, params: p0, desc, cantidad: p0.cantidad, monto: 0, precioUnitario: 0, fotoUrl: d.fotoUrl, videoUrl: d.videoUrl }, conIvaN);
+    const prod = tacticalCotProductoDesdeLinea({ linea, params: p0, resultado: ((d.opciones || [])[0] || {}).resultado, desc, cantidad: p0.cantidad, monto: 0, precioUnitario: 0, fotoUrl: d.fotoUrl, videoUrl: d.videoUrl }, conIvaN);
     prod.filas = (d.opciones || []).map(o => ({ cantidad: Number(o.params.cantidad), unitario: o.resultado.precioVentaUnitario, total: o.resultado.precioFinalTotal }));
     return tacticalCotPdfHtml({ ot: d.ot, fecha: d.fecha || new Date(), cliente: { empresa: cliN.empresa, encargado: cliN.nombre, telefono: cliN.wp, correo: cliN.correo },
       vendedor: d.vendedor, productos: [prod], aplicaIva: conIvaN, fmt: tacticalAvzCop, condiciones: d.condiciones || [], plazo: d.plazo });
