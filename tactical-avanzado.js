@@ -796,6 +796,19 @@ function tacticalCantCargar(p){
 // PDF de varias cantidades: UNA descripción y una tabla de cantidades y precios (Conde: "si es el mismo
 // producto una sola descripción es mucho mejor, solo cambios en cantidades y precios").
 function tacticalCantPdfHtml(d){
+  // Conde 2026-12-18: formato nuevo en 2 páginas (tactical-cotizacion-pdf.js): una sola descripción y
+  // "Elige la cantidad" con el valor por unidad antes de IVA en pequeño y "Ahorra X %" en las mayores.
+  if(typeof tacticalCotPdfHtml === 'function'){
+    const cliN = d.cli || {};
+    const linea = d.linea || '';
+    const p0 = ((d.opciones || [])[0] || {}).params || {};
+    const conIvaN = (d.opciones || []).every(o => o.resultado.aplicaIva !== false);
+    const desc = linea === 'cuadernos' ? (d.descripcion || '') : (String(d.titulo || 'Producto') + (d.descripcion ? ' — ' + d.descripcion : ''));
+    const prod = tacticalCotProductoDesdeLinea({ linea, params: p0, desc, cantidad: p0.cantidad, monto: 0, precioUnitario: 0, fotoUrl: d.fotoUrl, videoUrl: d.videoUrl }, conIvaN);
+    prod.filas = (d.opciones || []).map(o => ({ cantidad: Number(o.params.cantidad), unitario: o.resultado.precioVentaUnitario, total: o.resultado.precioFinalTotal }));
+    return tacticalCotPdfHtml({ ot: d.ot, fecha: d.fecha || new Date(), cliente: { empresa: cliN.empresa, encargado: cliN.nombre, telefono: cliN.wp, correo: cliN.correo },
+      vendedor: d.vendedor, productos: [prod], aplicaIva: conIvaN, fmt: tacticalAvzCop, condiciones: d.condiciones || [], plazo: d.plazo });
+  }
   const C = tacticalAvzCop, E = tacticalAvzEsc;
   const neg = (typeof cotTextoConNegrilla==='function') ? cotTextoConNegrilla : E;
   const cli = d.cli || {};
@@ -915,7 +928,7 @@ async function tacticalCantGuardar(){
   F.cancelarEdicion();
   F.despues();
   tacticalAnunciarCotizacionGuardada(oppOk, ot, cli.empresa, montoRef, (desgloseOk===false ? 'El desglose editable no se pudo guardar (la cotización sí quedó en el CRM).' : null), 'Cotización de varias cantidades');
-  document.getElementById('print-area').innerHTML = tacticalCantPdfHtml({ ot, cli, fecha: new Date(), titulo, descripcion, opciones, vendedor, plazo, condiciones, fotoUrl: foto, videoUrl: video });
+  document.getElementById('print-area').innerHTML = tacticalCantPdfHtml({ ot, cli, fecha: new Date(), titulo, descripcion, opciones, vendedor, plazo, condiciones, fotoUrl: foto, videoUrl: video, linea: cfg.linea });
   document.getElementById('print-area').style.display = 'block';
   tacticalImprimirConTitulo(`${cli.empresa||'Cliente'} - ${ot}`);
 }
