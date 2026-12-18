@@ -6184,7 +6184,10 @@
   .m .q{font-size:.72rem; font-weight:700; margin-bottom:1px}
   .m.out .q{color:#0a6e3a} .m.bot .q{color:#2b6cb0}
   .m .h{font-size:.68rem; color:var(--wa-sub); text-align:right; margin-top:2px; white-space:nowrap}
-  .m .h .tk{color:var(--tick); margin-left:2px}
+  /* Palomitas como WhatsApp: ✓ enviado · ✓✓ gris entregado · ✓✓ azul leído (más intensas que antes) */
+  .m .h .tk{margin-left:3px; font-weight:800; letter-spacing:-2px; color:#667781}
+  .m .h .tk.leido{color:#0a8fe8}
+  .m.bot .h .tk{color:#5b6b78} .m.bot .h .tk.leido{color:#0a8fe8}
   .m .foto{width:230px; height:140px; background:#cbd5e0; border-radius:6px; display:flex; align-items:center; justify-content:center; color:#718096; font-size:.8rem; margin-bottom:3px}
   .sys{align-self:center; background:var(--warn); color:#54451a; font-size:.76rem; padding:4px 11px; border-radius:7px; margin:7px 0; text-align:center; box-shadow:0 1px .5px rgba(0,0,0,.08)}
   .nota-i{align-self:center; background:#fff8c5; border:1px dashed #d6a800; color:#5c4a00; font-size:.82rem; padding:6px 11px; border-radius:7px; margin:6px 0; max-width:75%}
@@ -6409,6 +6412,7 @@
           bjPintarLista(); bjPintarChips(); bjAvisar();
           if(bjSel && !bjError){
             await bjNuevosMensajes();
+            bjActualizarPalomitas();
             const c = bjChats.find(x => x.phone === bjSel);
             if(c){
               if((c.estado + (c.asignadoA || '')) !== bjEstadoRender) bjPintarChat(); else bjActualizarBanda(c);
@@ -6455,7 +6459,7 @@
           const lista = bjChats.filter(c => okF(c) && (bjFiltro === 'archivados' ? c.archivado : (!c.archivado || q) && (bjFiltro === 'todas' || (bjFiltro === 'noleidos' ? c.noleidos : bjFiltro === 'vencer' ? (bjRest(c) > 0 && bjRest(c) < 3 * 3600e3) : c.estado === bjFiltro))));
           cont.innerHTML = lista.map(c => {
             const r = bjFmtRest(c), clk = r.cls === 'ok' ? 'ck' : r.cls;
-            const pref = c.ultimoBy && c.ultimoBy !== 'cliente' ? '<span style="color:#53bdeb">✓✓</span> ' : '';
+            const pref = c.ultimoBy && c.ultimoBy !== 'cliente' ? (c.leidoTs && c.ultimoTs <= c.leidoTs ? '<span style="color:#0a8fe8;font-weight:800;letter-spacing:-2px">✓✓</span> ' : c.entregadoTs && c.ultimoTs <= c.entregadoTs ? '<span style="color:#667781;font-weight:800;letter-spacing:-2px">✓✓</span> ' : '<span style="color:#667781;font-weight:800">✓</span> ') : '';
             return `<div class="it ${bjSel === c.phone ? 'sel' : ''}" onclick="bjClicFila('${c.phone}')" oncontextmenu="bjMenuFila(event,'${c.phone}');return false" ontouchstart="bjFilaTocar('${c.phone}')" ontouchend="bjFilaSoltar()" ontouchmove="bjFilaSoltar()" ontouchcancel="bjFilaSoltar()">
               <div class="av" style="background:${bjColor(c)}">${bjEsc(bjIni(c))}</div>
               <div class="t"><div class="l1"><span class="nm">${bjEsc(bjNombreChat(c))}</span><span class="hr ${c.noleidos ? 'nl' : ''}">${bjHoraLista(c.ultimoTs)}</span></div>
@@ -6517,6 +6521,21 @@
         function bjTogglePanel(){ bjPanel = !bjPanel; bjQ('app').classList.toggle('panel-on', bjPanel); bjRefrescarDatos(); }
         async function bjRefrescarDatos(){ if(!bjSel) return; try { bjDatos = await bjApi(`/api/conversaciones/${bjSel}/datos`); } catch(e){} bjPintarPanel(); }
 
+        // Estado de un mensaje nuestro según lo último que Meta avisó del chat (entregadoTs / leidoTs vienen en la lista de chats).
+        function bjPalomita(ts, c){
+          if(c && c.leidoTs && ts <= c.leidoTs) return { txt: '✓✓', cls: 'leido', tit: 'Leído' };
+          if(c && c.entregadoTs && ts <= c.entregadoTs) return { txt: '✓✓', cls: '', tit: 'Entregado' };
+          return { txt: '✓', cls: '', tit: 'Enviado' };
+        }
+        function bjActualizarPalomitas(){
+          const cont = bjQ('msgs'); const c = bjChats.find(x => x.phone === bjSel);
+          if(!cont || !c) return;
+          cont.querySelectorAll('.tk[data-ts]').forEach(el => {
+            const p = bjPalomita(Number(el.dataset.ts), c);
+            if(el.textContent !== p.txt) el.textContent = p.txt;
+            el.classList.toggle('leido', p.cls === 'leido'); el.title = p.tit;
+          });
+        }
         function bjBurbuja(m, c){
           const hr = bjHora(m.ts);
           if(m.by === 'sistema') return `<div class="sys">${bjEsc(m.texto)}</div>`;
@@ -6536,7 +6555,8 @@
           else if(m.tipo === 'video'){ cuerpo = '🎬 <b>Video enviado</b>' + (m.texto ? '<br>' + bjEsc(m.texto) : ''); }
           else if(m.tipo === 'document'){ cuerpo = full ? `<a href="#" data-full="${bjEsc(full)}" onclick="event.preventDefault();bjVerGrande(this)" style="color:#0a6e3a;font-weight:600">📄 ${bjEsc(m.texto)}</a>` : `📄 ${bjEsc(m.texto)}`; }
           else { cuerpo = bjEsc(m.texto); }
-          const tk = m.by === 'cliente' ? '' : '<span class="tk">✓✓</span>';
+          const pal = m.by === 'cliente' ? null : bjPalomita(m.ts, c);
+          const tk = pal ? `<span class="tk ${pal.cls}" data-ts="${m.ts}" title="${pal.tit}">${pal.txt}</span>` : '';
           return `<div class="m ${cls}">${who}<div style="white-space:pre-wrap">${cuerpo}</div><div class="h">${hr} ${tk}</div></div>`;
         }
         function bjHtmlMensajes(c){
