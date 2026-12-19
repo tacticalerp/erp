@@ -4740,6 +4740,10 @@
           db_kanban = await tacticalFichasKanbanCargar();
           kanbanFirmaLigera().then(f => { kanbanFirmaLigeraUltima = f; kanbanUltimaCargaCompleta = Date.now(); });   // punto de partida del refresco liviano del Kanban
           try{ db_plotter_cola = await plotterColaCargar(); } catch(e){ console.warn('Cola de montaje no disponible', e); db_plotter_cola = []; }
+          try{
+            const { data: bf } = await tacticalSupabase.from('kanban_bot_fotos').select('*').order('orden'); db_kanban_bot_fotos = bf || [];
+            const { data: kc } = await tacticalSupabase.from('kanban_contacto').select('*'); db_kanban_contacto = {}; (kc||[]).forEach(r => { db_kanban_contacto[r.ficha_id] = r; });
+          } catch(e){ console.warn('Datos de fichas del bot no disponibles (¿falta correr migracion_kanban_bot_ficha.sql?)', e); }
           // Conde 2026-08-27: limpieza única de fichas urgentes que ya quedaron atrás en Entregar/
           // Postventa (de antes de que existiera el borrado automático, ver avisarSiPasaAEntregar) --
           // ya cumplieron su propósito de alertar a producción, no debían seguir marcadas.
@@ -5208,6 +5212,8 @@
         // aguanta guardar muchas fotos de diseño).
         // Kanban migrado a Supabase 2026-08-18 -- arranca vacío, se llena en window.tacticalOnLogin.
         let db_kanban = [];
+        let db_kanban_contacto = {};   // celular y dirección por ficha (solo administradores; para los demás llega vacío por la base de datos)
+        let db_kanban_bot_fotos = [];  // nombre del archivo de montaje + rutas de la foto original/vista previa de las fichas creadas desde el bot
         let db_plotter_cola = [];   // rompecabezas enviados al Montaje Rompecabezas Plotter desde las fichas del Kanban
         const KANBAN_COLUMNAS = ['aprobada','diseno','preparacion','terminados','entregar','postventa'];
         const KANBAN_COLUMNA_NOMBRE = {
@@ -6686,7 +6692,7 @@
               <div class="sec"><h4>Dinero</h4><div class="fila tot"><span>Total</span><span>${cop(ped.total)}</span></div>${fila('Anticipo 50%', cop(ped.anticipo))}${fila('Saldo', cop(ped.saldo))}</div>`;
             const fotos = [['Foto original', ped.fotos.original], ['Previsualización', ped.fotos.preview], ['Comprobante', ped.fotos.comprobante]].filter(x => x[1]);
             if(fotos.length) h += `<div class="sec"><h4>Fotos del pedido</h4><div class="mini">${fotos.map(([t, n]) => `<div class="foto" data-media="${bjEsc(n)}" data-full="${bjEsc(n)}" onclick="bjVerGrande(this)" style="height:62px;font-size:.66rem">${t}</div>`).join('')}</div></div>`;
-            if(!ped.aprobado && ped.fotos.comprobante) h += `<div class="sec"><button class="pbt v" onclick="bjAprobar('${ped.id}')">✔ Ya verifiqué el pago — Aprobar</button></div>`;
+            if(!ped.aprobado && ped.fotos.comprobante) h += `<div class="sec"><button class="pbt v" onclick="bjAprobar('${ped.id}')">✔ Aprobar a Kanban</button></div>`;
             if(ped.aprobado) h += `<div class="sec"><button class="pbt v" onclick="bjAbrirKanban()">Abrir en el Kanban</button></div>`;
           } else if(d && d.lead){
             h += `<div class="sec"><h4>Caso para asesor</h4><p style="margin:0 0 8px">${bjEsc(d.lead.motivo)}</p>${d.lead.cantidadAprox ? fila('Cantidad aprox.', d.lead.cantidadAprox + ' unidades') : ''}</div>`;
@@ -7321,7 +7327,7 @@
               <p style="margin:4px 0; font-weight:bold;">${totalTxt}</p>
               <div id="botwa-img-${p.id}" style="margin-top:8px; font-size:0.8em; color:#64748b;">Cargando comprobante...</div>
               <div style="display:flex; gap:8px; margin-top:10px;">
-                <button class="btn-submit" style="width:auto;" onclick="botwaAprobar('${p.id}')">${ticon('check')}Ya verifiqué el pago — Aprobar</button>
+                <button class="btn-submit" style="width:auto;" onclick="botwaAprobar('${p.id}')">${ticon('check')}Aprobar a Kanban</button>
               </div>
             </div>`;
           }).join('');
@@ -7343,11 +7349,118 @@
             if(holder) holder.innerText = 'No se pudo cargar el comprobante: ' + e.message;
           }
         }
+        // ---- Ficha del Kanban desde un pedido del bot (Conde 2026-12-18) ----
+        function botwaSinTildes(t){ return String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,''); }
+        // Nombre del archivo de la foto para el montaje del plotter: Laura-Gomez_300f_50x33cm_2026-12-18
+        function botFotoNombre(cliente, fichas, medida, fecha){
+          const cli = botwaSinTildes(cliente).replace(/[^A-Za-z0-9]+/g,'-').replace(/^-+|-+$/g,'') || 'Cliente';
+          return `${cli}_${fichas}f_${String(medida||'').replace(/\s/g,'')}cm_${fecha}`;
+        }
+        function botwaBlobADataUrl(blob){ return new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(blob); }); }
+        // Prepara por cada rompecabezas: nombre de archivo, rutas de la foto original y la vista previa, y la miniatura (se copia al almacenamiento del Kanban).
+        async function botwaPrepararFotosFicha(fichaId, p, items){
+          const BUCKET = 'bot-rompecabezas-media';
+          const fecha = new Date(Date.now() - 5*3600e3).toISOString().slice(0,10);   // fecha de Colombia (UTC-5)
+          const usados = {};
+          const filas = items.map((it, i) => {
+            const base = botFotoNombre(p.nombre, it.fichas, it.medida, fecha);
+            usados[base] = (usados[base]||0) + 1;
+            return { orden: i, nombre: usados[base] > 1 ? base + '_' + usados[base] : base, original: it.fotoOriginal || null, preview: it.fotoPreview || (i===0 ? p.previewPath : null) || null, fichas: it.fichas, medida: it.medida, thumbUrl: null };
+          });
+          try{
+            // Pedidos anteriores a este cambio no traen la foto original: se busca la última del cliente en la galería del bot.
+            if(filas.some(x => !x.original)){
+              const cel = String(p.cel||'').replace(/\D/g,'');
+              if(cel){
+                const { data } = await tacticalSupabase.from('bot_fotos').select('ruta').eq('tipo','original').eq('celular', cel).order('creado',{ascending:false}).limit(1);
+                if(data && data[0]) filas.forEach(x => { if(!x.original) x.original = data[0].ruta; });
+              }
+            }
+            const rutas = [...new Set(filas.flatMap(x => [x.original, x.preview]).filter(Boolean))];
+            if(!rutas.length) return filas;
+            const { data: reg } = await tacticalSupabase.from('bot_fotos').select('ruta, ruta_mini').in('ruta', rutas);
+            const mini = {}; (reg||[]).forEach(r => { mini[r.ruta] = r.ruta_mini || r.ruta; });
+            await tacticalSupabase.from('bot_fotos').update({ conservar: true }).in('ruta', rutas);   // que la limpieza automática no borre la foto del pedido aprobado
+            for(const x of filas){
+              const origen = (x.preview && mini[x.preview]) || (x.original && mini[x.original]);
+              if(!origen) continue;
+              const { data: firmada } = await tacticalSupabase.storage.from(BUCKET).createSignedUrl(origen, 300);
+              if(!firmada || !firmada.signedUrl) continue;
+              const blob = await (await fetch(firmada.signedUrl)).blob();
+              x.thumbUrl = await tacticalSubirFoto(await botwaBlobADataUrl(blob), `kanban/${fichaId}/bot_${x.orden}.jpg`);
+            }
+          }catch(e){ console.warn('No se pudieron preparar las fotos de la ficha', e); }
+          return filas;
+        }
+        async function botwaGuardarExtrasFicha(fichaId, celular, direccion, fotos){
+          const esAdmin = window.tacticalUsuarioPerfil && window.tacticalUsuarioPerfil.rol === 'administrador';
+          try{
+            if(celular || direccion){
+              const { error } = await tacticalSupabase.from('kanban_contacto').insert({ ficha_id: fichaId, celular: celular || null, direccion: direccion || null });
+              if(error) throw error;
+              if(esAdmin) db_kanban_contacto[fichaId] = { ficha_id: fichaId, celular: celular || null, direccion: direccion || null };
+            }
+          }catch(e){ console.warn('kanban_contacto', e); tacticalAviso('La ficha se creó, pero no se pudo guardar el celular/dirección. ¿Ya corriste supabase/migracion_kanban_bot_ficha.sql?'); }
+          try{
+            const filas = fotos.filter(x => x.original || x.preview).map(x => ({ ficha_id: fichaId, orden: x.orden, nombre: x.nombre, ruta_original: x.original, ruta_preview: x.preview, fichas: x.fichas, medida: x.medida }));
+            if(filas.length){
+              const { data, error } = await tacticalSupabase.from('kanban_bot_fotos').insert(filas).select();
+              if(error) throw error;
+              db_kanban_bot_fotos = db_kanban_bot_fotos.concat(data || []);
+            }
+          }catch(e){ console.warn('kanban_bot_fotos', e); tacticalAviso('La ficha se creó, pero no se pudo guardar el nombre de la foto del montaje. ¿Ya corriste supabase/migracion_kanban_bot_ficha.sql?'); }
+        }
+        // Bloque de la ficha: nombre de la foto para el plotter (todos) y celular + dirección (solo administradores).
+        function kanbanBotInfoHtml(f){
+          if(f.origen !== 'bot_whatsapp') return '';
+          const esAdmin = window.tacticalUsuarioPerfil && window.tacticalUsuarioPerfil.rol === 'administrador';
+          const fotos = db_kanban_bot_fotos.filter(x => x.ficha_id === f.id).sort((a,b) => (a.orden||0) - (b.orden||0));
+          let h = '';
+          if(fotos.length){
+            h += `<div style="margin-top:10px;"><div style="font-size:0.68rem; text-transform:uppercase; letter-spacing:0.03em; color:#64748b; font-weight:bold;">${ticon('camera')}Foto para el montaje del plotter</div>` + fotos.map(x => `
+              <div style="margin-top:5px; padding:6px; background:#f1f5f9; border-radius:6px; font-size:0.78rem;">
+                <div style="font-weight:600; word-break:break-all;">${botwaEsc(x.nombre||'')}</div>
+                <div style="display:flex; gap:6px; margin-top:5px; flex-wrap:wrap;">
+                  <button class="btn-action kb-mini" onclick="event.stopPropagation(); kanbanCopiarNombreFoto('${x.id}')">Copiar nombre</button>
+                  ${x.ruta_original ? `<button class="btn-action kb-mini" onclick="event.stopPropagation(); kanbanDescargarFotoOriginal('${x.id}')">Descargar foto original</button>` : '<span style="color:#b45309;">Sin foto original guardada</span>'}
+                </div></div>`).join('') + '</div>';
+          }
+          if(esAdmin){
+            const c = db_kanban_contacto[f.id] || {};
+            h += `<div style="margin-top:10px; padding:7px; border:1px dashed #cbd5e0; border-radius:6px; font-size:0.8rem;">
+              <div style="font-size:0.68rem; text-transform:uppercase; letter-spacing:0.03em; color:#64748b; font-weight:bold; margin-bottom:3px;">Solo administradores</div>
+              <div>📞 ${botwaEsc(c.celular || 'Sin celular')}</div>
+              <div style="margin-top:2px;">📍 ${c.direccion ? botwaEsc(c.direccion) : '<i style="color:#b45309;">Sin dirección todavía</i>'}</div>
+              <button class="btn-action kb-mini" style="margin-top:5px;" onclick="event.stopPropagation(); kanbanEditarContacto('${f.id}')">${c.direccion ? 'Editar dirección' : 'Escribir dirección'}</button></div>`;
+          }
+          return h;
+        }
+        async function kanbanCopiarNombreFoto(idFila){
+          const x = db_kanban_bot_fotos.find(r => r.id === idFila); if(!x) return;
+          try{ await navigator.clipboard.writeText(x.nombre); tacticalAviso('Nombre copiado: ' + x.nombre); }
+          catch(e){ prompt('Copia el nombre del archivo:', x.nombre); }
+        }
+        async function kanbanDescargarFotoOriginal(idFila){
+          const x = db_kanban_bot_fotos.find(r => r.id === idFila); if(!x || !x.ruta_original) return;
+          const ext = (x.ruta_original.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g,'') || 'jpg';
+          const { data, error } = await tacticalSupabase.storage.from('bot-rompecabezas-media').createSignedUrl(x.ruta_original, 600, { download: x.nombre + '.' + ext });
+          if(error || !data || !data.signedUrl){ tacticalAviso('No se pudo abrir la foto original (puede haberse borrado por antigüedad).'); return; }
+          window.open(data.signedUrl, '_blank');
+        }
+        async function kanbanEditarContacto(fichaId){
+          const c = db_kanban_contacto[fichaId] || {};
+          const nueva = prompt('Dirección de entrega (solo la ven los administradores):', c.direccion || '');
+          if(nueva === null) return;
+          const fila = { ficha_id: fichaId, celular: c.celular || null, direccion: nueva.trim() || null, updated_at: new Date().toISOString() };
+          const { error } = await tacticalSupabase.from('kanban_contacto').upsert(fila);
+          if(error){ tacticalAviso('No se pudo guardar la dirección: ' + (error.message || error)); return; }
+          db_kanban_contacto[fichaId] = fila; renderKanban();
+        }
         async function botwaAprobar(id){
           const p = botwaPedidos.find(x=>x.id===id);
           if(!p) return;
           const totalTxt = p.total!=null ? '$'+Math.round(p.total).toLocaleString('es-CO') : 'este pedido';
-          if(!confirm(`¿Confirmas que YA VERIFICASTE el pago de ${p.nombre} por ${totalTxt}?\n\nEsto crea el cliente en el CRM y la ficha de producción en el Kanban.`)) return;
+          if(!confirm(`¿Confirmas que YA VERIFICASTE el pago de ${p.nombre} por ${totalTxt}?\n\nEsto crea el cliente en el CRM y la ficha de producción en el Kanban, con su OT, la foto, la fecha de entrega y el nombre del archivo para el montaje.`)) return;
           // Conde 2026-10-13: igual que en Montajes B2C, se pregunta si requiere diseño o solo impresión.
           const itemsBot = (p.items && p.items.length)
             ? p.items.map(it => ({ fichas: it.fichas, medida: it.medida, cantidad: it.cantidad }))
@@ -7365,6 +7478,22 @@
           cli.ltv += (p.total||0);
           tacticalSyncClientes(db_clientes);
 
+          // ---- Ficha completa (Conde 2026-12-18): OT automática, foto por rompecabezas, nombre de archivo para el plotter, fecha, celular y dirección ----
+          const fichaId = crypto.randomUUID();
+          const ot = await tacticalSiguienteOT();
+          const itemsFicha = (p.items && p.items.length) ? p.items : [{ fichas: p.fichas, medida: p.medida, cantidad: p.cantidad, forma: p.forma, fotoOriginal: p.fotoOriginal, fotoPreview: p.fotoPreview || p.previewPath }];
+          const celFicha = p.celContacto || (/^\d{10,}$/.test(String(p.cel)) ? String(p.cel) : '');
+          let direccion = prompt('Dirección de entrega de ' + p.nombre + '.\n\nSi todavía no la tienes, déjala vacía: la escribes después desde la ficha del Kanban (solo la ven los administradores).', '');
+          direccion = (direccion || '').trim();
+          const fotosFicha = await botwaPrepararFotosFicha(fichaId, p, itemsFicha);
+          const lineasFicha = itemsFicha.map((it, i) => ({
+            linea: 'rompecabezas',
+            desc: `${it.cantidad || 1}x ${p.linea==='laser'?'Láser':'Troquel'}${it.forma ? ' - ' + it.forma : ''} ${it.medida}cm (${it.fichas}f)`,
+            cantidad: it.cantidad || 1, fotoUrl: (fotosFicha[i] && fotosFicha[i].thumbUrl) || null,
+          }));
+          const fechaEntregaFicha = (p.entregaEstimada && p.entregaEstimada.hasta) || '';
+          const entregaTxt = p.entregaEstimada ? (p.entregaEstimada.enBogota === true ? 'Bogotá' : p.entregaEstimada.enBogota === false ? 'Fuera de Bogotá (transportadora)' : '') : '';
+
           const checklistBase = [
             {texto:'Impresión', hecho:false, riel:null},
             {texto: p.linea==='laser' ? 'Corte láser' : 'Troquelado', hecho:false, riel:null},
@@ -7377,21 +7506,22 @@
             : `${p.fichas}f x${p.cantidad}`;
           const titulo = `${prefijoEspecial}Rompecabezas B2C ${p.linea==='laser'?'Láser':'Troquel'}${(!p.items || !p.items.length) && p.forma?' - '+p.forma:''} — ${detalleTamanos} — ${p.nombre}${p.frase ? ` — FRASE «${p.frase}» (tipografía ${p.tipografia})` : ''}`;
           const ficha = {
-            id: crypto.randomUUID(), ot: null,
+            id: fichaId, ot,
             idCli: cli.id, nombreCli: tacticalNombreCliente(cli), titulo,
             // Requiere diseño -> Cotización Aprobada; solo impresión -> Diseño (Conde 2026-10-13).
-            columna: decision === 'diseno' ? 'aprobada' : 'diseno', disenoAprobado: decision !== 'diseno', lineas: [{linea:'rompecabezas', desc: titulo, cantidad: p.cantidad}],
-            checklist: checklistBase, urgente: !!p.express, fechaEntrega:'',
+            columna: decision === 'diseno' ? 'aprobada' : 'diseno', disenoAprobado: decision !== 'diseno', lineas: lineasFicha,
+            checklist: checklistBase, urgente: !!p.express, fechaEntrega: fechaEntregaFicha, entrega: entregaTxt,
             fechaCreacion: new Date().toISOString(), responsable:'', origen:'bot_whatsapp',
           };
           db_kanban.push(ficha);
-          tacticalSyncFichaKanban(ficha);
+          await tacticalSyncFichaKanban(ficha);
+          await botwaGuardarExtrasFicha(fichaId, celFicha, direccion, fotosFicha);
           tacticalCrearTareaRompecabezas(decision, p.nombre, itemsBot);
 
           botwaMarcarImportadoEnBot(p.id);
           botwaPedidos = botwaPedidos.filter(x=>x.id!==id);
           renderBotwaLista();
-          tacticalAviso(`Pedido aprobado (${decision === 'diseno' ? 'requiere diseño' : 'solo impresión'}). Se creó el cliente en el CRM, la tarea en Diseño y la ficha en el Kanban (columna ${decision === 'diseno' ? 'Cotización Aprobada' : 'Diseño'}).`);
+          tacticalAviso(`Pedido aprobado a Kanban con la ${ot} (${decision === 'diseno' ? 'requiere diseño' : 'solo impresión'}). Se creó el cliente en el CRM, la tarea en Diseño y la ficha en el Kanban (columna ${decision === 'diseno' ? 'Cotización Aprobada' : 'Diseño'}).`);
         }
         function botwaMarcarContactado(id){
           const p = botwaPedidos.find(x=>x.id===id);
@@ -8821,14 +8951,15 @@
             </div>
             ${checklist.length ? `<div class="kanban-checklist" style="margin-top:8px;">${checklistHtml}<div style="font-size:0.7rem; color:#64748b; margin-top:2px;">${hechos}/${checklist.length} completado</div></div>` : ''}
             <div class="kb-ico-fila">
-              ${f.origen==='b2c' ? plotterBotonHtml(f) : ''}
-              ${f.origen!=='b2c' ? `<button type="button" class="kb-ico kb-ico-azul kb-tip-izq" data-tip="Ver OP General (todas las líneas)" aria-label="Ver OP General" onclick="verOrdenProduccionFicha('${f.id}')">${ticon('factory',{noMargin:true,size:15})}<span class="kb-ico-txt">OP General</span></button>` : ''}
-              ${(f.origen!=='b2c' && f.ot) ? `<button type="button" class="kb-ico kb-ico-azul kb-tip-izq" data-tip="Ver montaje (insertos, anillado)" aria-label="Ver montaje" onclick="kanbanMontajeAbrir('${f.id}')"><b class="kb-ico-ot">OT</b><span class="kb-ico-txt">Montaje</span></button>` : ''}
+              ${(f.origen==='b2c' || f.origen==='bot_whatsapp') ? plotterBotonHtml(f) : ''}
+              ${(f.origen!=='b2c' && f.origen!=='bot_whatsapp') ? `<button type="button" class="kb-ico kb-ico-azul kb-tip-izq" data-tip="Ver OP General (todas las líneas)" aria-label="Ver OP General" onclick="verOrdenProduccionFicha('${f.id}')">${ticon('factory',{noMargin:true,size:15})}<span class="kb-ico-txt">OP General</span></button>` : ''}
+              ${(f.origen!=='b2c' && f.origen!=='bot_whatsapp' && f.ot) ? `<button type="button" class="kb-ico kb-ico-azul kb-tip-izq" data-tip="Ver montaje (insertos, anillado)" aria-label="Ver montaje" onclick="kanbanMontajeAbrir('${f.id}')"><b class="kb-ico-ot">OT</b><span class="kb-ico-txt">Montaje</span></button>` : ''}
               ${(f.columna==='diseno' && !f.disenoAprobado) ? `<button type="button" class="kb-ico kb-ico-verde kb-tip-izq" ${f.disenoAprobado?'disabled':''} data-tip="${f.disenoAprobado?'Diseño aprobado':'Marcar diseño aprobado'}" aria-label="Diseño aprobado" onclick="marcarDisenoAprobado('${f.id}')">${f.disenoAprobado?ticon('check',{noMargin:true,size:15}):ticon('palette',{noMargin:true,size:15})}<span class="kb-ico-txt">Diseño</span></button>` : ''}
               <button type="button" class="kb-ico kb-ico-ambar kb-tip-izq" data-tip="${editando?'Cerrar edición':'Editar datos / fecha de entrega'}" aria-label="Editar datos / fecha de entrega" onclick="toggleEditarFicha('${f.id}')">${editando?ticon('x',{noMargin:true,size:15}):ticon('edit',{noMargin:true,size:15})}<span class="kb-ico-txt">${editando?'Cerrar':'Editar'}</span></button>
               <button type="button" class="kb-ico ${f.urgente?'kb-ico-rojo-oscuro':'kb-ico-rojo'} kb-tip-der" data-tip="${f.urgente?'Quitar urgente':'Marcar urgente'}" aria-label="Marcar urgente" onclick="toggleUrgente('${f.id}')">${f.urgente?ticon('x',{noMargin:true,size:15}):ticon('alert',{noMargin:true,size:15})}<span class="kb-ico-txt">${f.urgente?'Quitar':'Urgente'}</span></button>
               <button type="button" class="kb-ico kb-ico-negro kb-tip-der" data-tip="Eliminar ficha" aria-label="Eliminar ficha" onclick="eliminarFichaKanban('${f.id}')">${ticon('trash',{noMargin:true,size:15})}<span class="kb-ico-txt">Borrar</span></button>
             </div>
+            ${kanbanBotInfoHtml(f)}
             ${fotosSectionHtml}
             ${editSectionHtml}
             <div class="kanban-card-actions">
