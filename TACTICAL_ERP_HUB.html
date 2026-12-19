@@ -2691,7 +2691,7 @@
             <div style="padding:10px;">
                 <div class="data-card" style="margin-bottom:16px;">
                     <div class="card-title"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px; flex-shrink:0; margin-right:4px;"><rect x="3" y="3" width="18" height="18" rx="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>Galería Fotos Bot Rompecabezas</div>
-                    <p style="color:#64748b; margin:8px 0 0;">Las fotos que ha mandado un cliente por WhatsApp, las previsualizaciones y los comprobantes. Aquí ves <b>miniaturas</b> (livianas); la foto grande se abre solo al hacer clic en "Ver grande". Se guardan 30 días (180 si el cliente tiene un pedido aprobado) y puedes marcar una foto como "Conservar" para que no se borre. Solo lectura -- para aprobar pagos y crear el pedido usa el módulo "Bot WhatsApp".</p>
+                    <p style="color:#64748b; margin:8px 0 0;">Las fotos que ha mandado un cliente por WhatsApp, las previsualizaciones y los comprobantes. Aquí ves <b>miniaturas</b> (livianas); la foto grande se abre solo al hacer clic en "Ver grande". Se guardan 30 días (también las de pedidos aprobados) y puedes marcar una foto como "Conservar" para que no se borre. Solo lectura -- para aprobar pagos y crear el pedido usa el módulo "Bot WhatsApp".</p>
                     <div style="margin-top:10px; display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
                         <input type="text" id="galeriabot-buscar" placeholder="Buscar por nombre o celular…" style="flex:1; min-width:220px; padding:8px; border:1px solid #cbd5e0; border-radius:6px;" onkeydown="if(event.key==='Enter') galeriaBotCargar(true)">
                         <select id="galeriabot-tipo" onchange="galeriaBotCargar(true)" style="padding:8px; border:1px solid #cbd5e0; border-radius:6px;"><option value="">Todas</option><option value="original">Fotos del cliente</option><option value="preview">Previsualizaciones</option><option value="comprobante">Comprobantes</option></select>
@@ -7380,7 +7380,6 @@
             if(!rutas.length) return filas;
             const { data: reg } = await tacticalSupabase.from('bot_fotos').select('ruta, ruta_mini').in('ruta', rutas);
             const mini = {}; (reg||[]).forEach(r => { mini[r.ruta] = r.ruta_mini || r.ruta; });
-            await tacticalSupabase.from('bot_fotos').update({ conservar: true }).in('ruta', rutas);   // que la limpieza automática no borre la foto del pedido aprobado
             for(const x of filas){
               const origen = (x.preview && mini[x.preview]) || (x.original && mini[x.original]);
               if(!origen) continue;

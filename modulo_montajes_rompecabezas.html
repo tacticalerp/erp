@@ -843,7 +843,7 @@ async function botFotoCargar(reiniciar){
         + '<div style="font-size:11px; color:var(--muted);">' + (f.creado ? new Date(f.creado).toLocaleString('es-CO', { dateStyle:'short', timeStyle:'short' }) : '') + '</div></button>');
     });
     botFotoPos += fotos.length;
-    if(!botFotoLista.length) estado.textContent = 'No hay fotos' + (texto || tipo ? ' con ese filtro' : '') + '. Se guardan 30 días (180 si el cliente tiene un pedido aprobado).';
+    if(!botFotoLista.length) estado.textContent = 'No hay fotos' + (texto || tipo ? ' con ese filtro' : '') + '. Se guardan 30 días.';
     else estado.textContent = 'Toca una foto para usarla en el montaje. Mostrando ' + botFotoLista.length + '.';
     mas.style.display = fotos.length === BOTFOTO_PAGINA ? '' : 'none';
   }catch(e){ console.error(e); estado.textContent = 'No se pudieron cargar las fotos del bot: ' + (e.message || e); }
