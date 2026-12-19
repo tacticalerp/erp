@@ -130,6 +130,13 @@
   .tq-enc2 b{ color:var(--tinta); }
   .tq h2.tq-h{ font-family:"Barlow Condensed",Arial,sans-serif; font-size:19px; margin:0 0 6px; color:var(--tinta); }
   .tq-ficha{ display:grid; grid-template-columns:38mm 1fr; margin:0 0 14px; border-top:1px solid var(--linea); }
+  /* ficha en la página 1 (un producto): dos columnas para llenar el espacio sin pasar a otra hoja */
+  .tq-ficha1{ margin-top:16px; }
+  .tq-ficha1 .tq-ficha{ grid-template-columns:27mm 1fr 27mm 1fr; column-gap:0; margin:0; }
+  .tq-ficha1 .tq-ficha dt{ padding-left:2px; }
+  .tq-ficha1 .tq-ficha dd{ padding-right:12px; }
+  .tq-ficha1 .tq-ficha dt.ini{ grid-column:1; }
+  .tq-ficha1 .tq-ficha .largo{ grid-column:2 / -1; }
   .tq-ficha dt, .tq-ficha dd{ margin:0; padding:5px 0; border-bottom:1px solid var(--linea); font-size:11px; line-height:1.35; }
   .tq-ficha dt{ color:var(--gris); font-weight:600; padding-right:8px; }
   .tq-ficha dd.ancho{ grid-column:1 / -1; }
@@ -187,14 +194,22 @@ const TQ_YT_SVG = (w, h) => `<svg viewBox="0 0 38 27" width="${w}" height="${h}"
 const TQ_YT_ROJO = '<svg viewBox="0 0 38 27" width="17" height="12"><rect width="38" height="27" rx="7" fill="#ff0000"/><path d="M15 7.5v12l10-6z" fill="#fff"/></svg>';
 
 const TQ_LINEAS_TAMBIEN = [
-  ['<path d="M7 3h10v4l-2 2v12H9V9L7 7z"/><path d="M9 13h6"/>', 'Merchandising', 'Termos, mugs, esferos y kits'],
-  ['<path d="M5 8h14l-1 13H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>', 'Bolsas publicitarias', 'Papel, kraft o tela'],
-  ['<path d="M3 8l9-5 9 5v8l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>', 'Cajas y empaques', 'Para tu producto o regalo'],
-  ['<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>', 'Calendarios', 'Escritorio, pared o imán'],
-  ['<path d="M4 4h7v16H4zM13 4h7v16h-7z"/>', 'Catálogos y brochures', 'Revistas y plegables'],
-  ['<path d="M3 6h7l2 2h9v11H3z"/>', 'Carpetas', 'Para propuestas y eventos'],
-  ['<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M5 7H3M5 12H3M5 17H3M9 8h6"/>', 'Cuadernos y agendas', 'Corporativos y de bolsillo'],
-  ['<path d="M4 4h7v3a2 2 0 1 0 0 4v2H4zM13 4h7v9h-3a2 2 0 1 0-4 0z"/><path d="M4 15h16v5H4z"/>', 'Rompecabezas', 'Con tu foto o tu marca'],
+  // [ícono, nombre, detalle, líneas del ERP a las que corresponde (si se cotiza esa línea, no se ofrece)]
+  ['<path d="M7 3h10v4l-2 2v12H9V9L7 7z"/><path d="M9 13h6"/>', 'Merchandising', 'Termos, mugs, esferos y kits', ['promocionales']],
+  ['<path d="M5 8h14l-1 13H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>', 'Bolsas publicitarias', 'Papel, kraft o tela', ['bolsas']],
+  ['<path d="M3 8l9-5 9 5v8l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>', 'Cajas y empaques', 'Para tu producto o regalo', ['cajas']],
+  ['<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>', 'Calendarios', 'Escritorio, pared o imán', []],
+  ['<path d="M4 4h7v16H4zM13 4h7v16h-7z"/>', 'Catálogos y brochures', 'Revistas y catálogos', ['universal']],
+  ['<path d="M3 6h7l2 2h9v11H3z"/>', 'Carpetas', 'Para propuestas y eventos', ['carpetas']],
+  ['<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M5 7H3M5 12H3M5 17H3M9 8h6"/>', 'Cuadernos y agendas', 'Corporativos y de bolsillo', ['cuadernos']],
+  ['<path d="M4 4h7v3a2 2 0 1 0 0 4v2H4zM13 4h7v9h-3a2 2 0 1 0-4 0z"/><path d="M4 15h16v5H4z"/>', 'Rompecabezas', 'Con tu foto o tu marca', ['rompecabezas']],
+  ['<path d="M4 5h16v14H4z"/><path d="M10 5v14M15 5v14"/>', 'Volantes y plegables', 'Afiches, plegables e imanes', ['volantes']],
+];
+// Texto corto de la página 1 ("¿Sabías que también…?") y del pedido de varios productos.
+const TQ_TAMBIEN_CORTO = [
+  ['**Termos, mugs, esferos y kits**', ['promocionales']], ['bolsas', ['bolsas']], ['cajas y empaques', ['cajas']],
+  ['calendarios', []], ['catálogos', ['universal']], ['plegables', ['volantes']], ['carpetas', ['carpetas']],
+  ['agendas', ['cuadernos']], ['rompecabezas', ['rompecabezas']],
 ];
 // Complemento sugerido según lo que se cotiza (página 2, una sola línea).
 const TQ_SUGERIDO = {
@@ -245,8 +260,7 @@ function tacticalCotDestacados(linea, params, resultado){
   const out = [];
   const add = x => { if(x) out.push(x); };
   if(linea === 'bolsas'){
-    const c = t ? (t.profundo != null ? t.profundo : t.largo) : p.fuelleBolsa;
-    if(t && t.ancho != null && t.alto != null) add(`${tqNum(t.ancho)} × ${tqNum(t.alto)}${c != null ? ' × ' + tqNum(c) : ''} cm`);
+    add(tqMedidaBolsa(t));   // bolsa armada, nunca papel ni troquel
     add(tqPapelChip(p.sustrato));
     add(tqTintasChip(p.tintasTiro, p.tintasRetiro));
     add(({corona:'Manija de cordón', entorchado:'Manija de papel entorchado'})[p.tipoAgarradera]);
@@ -346,6 +360,84 @@ function tacticalCotFichaCuaderno(p){
   return filas;
 }
 
+// Medida de la bolsa ARMADA (ancho × alto × fuelle) -- nunca la del papel ni la del troquel abierto
+// (Conde 2026-12-18). El troquel nuevo solo trae ancho y fuelle de la bolsa armada.
+function tqMedidaBolsa(t){
+  if(!t || !t.ancho) return '';
+  const f = t.profundo != null ? t.profundo : t.largo;
+  if(t.alto) return `${tqNum(t.ancho)} × ${tqNum(t.alto)}${f ? ' × ' + tqNum(f) : ''} cm`;
+  return `${tqNum(t.ancho)} cm de ancho${f ? ' × ' + tqNum(f) + ' cm de fuelle' : ''}`;
+}
+function tqPapelTxt(s){
+  if(typeof s !== 'string' || !s.includes('__')) return '';
+  const [n, g] = s.split('__');
+  return `${n}${g ? ' ' + g + ' g' : ''}`;
+}
+// Ficha técnica de las demás líneas, armada con los datos del cálculo (Conde 2026-12-18: "la ficha de
+// bolsas queda pobre"). Solo lo que el cliente entiende: medidas del producto terminado, material,
+// impresión y acabados. Nada de pliegos, troqueles ni tamaños de impresión.
+function tacticalCotFichaGeneral(linea, params, resultado){
+  const p = params || {}, r = resultado || {}, t = r.troquel || null;
+  const filas = [];
+  const add = (a, b) => { if(b) filas.push([a, String(b).charAt(0).toUpperCase() + String(b).slice(1)]); };
+  const impresion = (tt, rr) => (Number(tt) || Number(rr)) ? tqTintas(tt, rr) : '';
+  const plast = (on, caras, fem) => on ? (Number(caras) === 2 ? `Plastificad${fem ? 'a' : 'o'} por ambas caras` : `Plastificad${fem ? 'a' : 'o'}`) : '';
+  if(linea === 'bolsas'){
+    const m = tqMedidaBolsa(t);
+    add('Bolsa armada', m ? m + (t && t.alto ? ' (ancho × alto × fuelle)' : '') : '');
+    add('Papel', tqPapelTxt(p.sustrato));
+    add('Impresión', impresion(p.tintasTiro, p.tintasRetiro));
+    add('Acabado', plast(p.plastificado, 1, true));
+    add('Manija', ({corona:'Cordón', entorchado:'Papel entorchado'})[p.tipoAgarradera]);
+  } else if(linea === 'cajas'){
+    if(t && t.ancho != null && t.alto != null){ const c = t.profundo != null ? t.profundo : t.largo; add('Caja armada', `${tqNum(t.ancho)} × ${tqNum(t.alto)}${c != null ? ' × ' + tqNum(c) : ''} cm`); }
+    add('Material', tqPapelTxt(p.sustrato));
+    add('Impresión', impresion(p.tintasTiro, p.tintasRetiro));
+  } else if(linea === 'carpetas'){
+    if(t && t.ancho && t.alto) add('Carpeta cerrada', `${tqNum(t.ancho)} × ${tqNum(t.alto)} cm`);
+    const b = (t && t.bolsillos) || p.custBolsillos, prof = (t && t.profundidadBolsillo) || p.custProfundidad;
+    if(b) add('Bolsillos', `${b}${prof ? ', de ' + tqNum(prof) + ' cm' : ''}`);
+    add('Material', tqPapelTxt(p.sustrato));
+    add('Impresión', impresion(p.tintasTiro, p.tintasRetiro));
+    add('Acabado', plast(p.plastificado, p.carasPlastificado, true));
+  } else if(linea === 'cubo_rubik'){
+    if(p.caras) add('Personalización', `${p.caras} ${Number(p.caras) === 1 ? 'cara impresa' : 'caras impresas'} con tu diseño`);
+    add('Empaque', p.conCaja ? `Caja impresa${p.tintasCaja ? ', ' + tqTintas(p.tintasCaja, 0) : ''}` : 'Sin caja');
+  } else if(linea === 'rompecabezas'){
+    if(t && t.fichas) add('Piezas', String(t.fichas));
+    const an = p.troquelEsNuevo ? p.anchoNuevoCm : (t && t.ancho), al = p.troquelEsNuevo ? p.altoNuevoCm : (t && t.alto);
+    if(an && al) add('Tamaño armado', `${tqNum(an)} × ${tqNum(al)} cm`);
+    add('Material', tqPapelTxt(p.sustrato));
+    if(p.usarMarco) add('Presentación', 'Con marco');
+  } else if(linea === 'volantes'){
+    if(r.esMultiItem){
+      (r.detallesItems || []).forEach((it, i) => {
+        const q = it.item || it.params || it;
+        const txt = [q.ancho && q.alto ? `${tqNum(q.ancho)} × ${tqNum(q.alto)} cm` : '', tqPapelTxt(q.sustrato), impresion(q.tintasTiro, q.tintasRetiro)].filter(Boolean).join(', ');
+        add(it.nombre || q.nombre || `Pieza ${i + 1}`, txt);
+      });
+    } else {
+      if(r.esIman || p.modoCalc === 'iman') add('Producto', 'Imán');
+      if(p.ancho && p.alto) add('Tamaño', `${tqNum(p.ancho)} × ${tqNum(p.alto)} cm${p.esPlegable ? ' (abierto)' : ''}`);
+      if(p.esPlegable) add('Plegado', ({2:'Díptico (2 cuerpos)', 3:'Tríptico (3 cuerpos)'})[Number(p.secciones)] || `${p.secciones} cuerpos`);
+      add('Papel', tqPapelTxt(p.sustrato));
+      add('Impresión', impresion(p.tintasTiro, p.tintasRetiro));
+      add('Acabado', plast(p.plastificado, p.carasPlastificado, false));
+    }
+  } else if(linea === 'universal'){
+    if(p.ancho && p.alto) add('Tamaño', `${tqNum(p.ancho)} × ${tqNum(p.alto)} cm`);
+    (p.componentes || []).forEach(c => {
+      if(!c) return;
+      const cant = c.tipo === 'cuadernillo' ? (c.paginas ? `${c.paginas} páginas` : '') : (Number(c.hojas) > 1 ? `${c.hojas} hojas` : '');
+      add(c.nombre || 'Parte', [[cant, tqPapelTxt(c.sustrato) ? 'en ' + tqPapelTxt(c.sustrato) : ''].filter(Boolean).join(' '), impresion(c.tintasTiro, c.tintasRetiro), c.plast ? (Number(c.plast) === 2 ? 'plastificado por ambas caras' : 'plastificado') : ''].filter(Boolean).join(', '));
+    });
+    add('Tapa', ({dura:'Dura', blanda:'Blanda'})[p.tapaTipo]);
+    if(p.anillado) add('Encuadernación', 'Anillo doble O');
+  }
+  (p.extras || []).forEach(e => { if(e && e.desc) filas.push(['Adicional', e.desc]); });
+  return filas;
+}
+
 // Línea "vieja" ({desc, cantidad, monto, precioUnitario, fotoUrl, videoUrl, linea, params}) -> producto del PDF.
 function tacticalCotProductoDesdeLinea(l, aplicaIva){
   const cant = Number(l.cantidad) || 1;
@@ -374,6 +466,8 @@ function tacticalCotProductoDesdeLinea(l, aplicaIva){
     if(m && Number(m[1].replace(/[.,]/g, '')) === cant && tit.length > m[0].length + 3){
       tit = tit.slice(m[0].length); tit = tit.charAt(0).toUpperCase() + tit.slice(1);
     }
+    const fg = (l.fichaFilas && l.fichaFilas.length) ? l.fichaFilas : tacticalCotFichaGeneral(l.linea, p, l.resultado);
+    if(fg.length) fichaFilas = fg;
   }
   return {
     titulo: tit, detalle: det, fichaFilas,
@@ -394,10 +488,21 @@ function tqFichaHtml(texto){
     return m ? `<dt>${tqNeg(m[1])}</dt><dd>${tqNeg(m[2])}</dd>` : `<dd class="ancho">${tqNeg(s)}</dd>`;
   }).join('') + '</dl>';
 }
-function tqFichaProducto(p){
+function tqFichaProducto(p, dosCol){
   if(p.fichaFilas && p.fichaFilas.length){
-    return '<dl class="tq-ficha">' + (p.detalle ? `<dt>Descripción</dt><dd>${tqNeg(p.detalle)}</dd>` : '') +
-      p.fichaFilas.map(f => `<dt>${tqEsc(f[0])}</dt><dd>${tqNeg(f[1])}</dd>`).join('') + '</dl>';
+    // En dos columnas, un dato largo (descripción, insertos, piezas del kit) ocupa el ancho completo
+    // para que no quede un texto de 4 líneas apretado en media columna.
+    const fila = (a, b, siempreLargo) => {
+      const largo = dosCol && (siempreLargo || String(b).length > 48);
+      return `<dt${largo ? ' class="ini"' : ''}>${tqEsc(a)}</dt><dd${largo ? ' class="largo"' : ''}>${tqNeg(b)}</dd>`;
+    };
+    let filas = p.fichaFilas.slice();
+    if(dosCol){   // los largos al final, para que las parejas cortas queden alineadas arriba
+      const cortos = filas.filter(f => String(f[1]).length <= 48), largos = filas.filter(f => String(f[1]).length > 48);
+      filas = cortos.concat(largos);
+    }
+    return '<dl class="tq-ficha">' + (p.detalle ? fila('Descripción', p.detalle, true) : '') +
+      filas.map(f => fila(f[0], f[1])).join('') + '</dl>';
   }
   return tqFichaHtml(p.detalle);
 }
@@ -420,6 +525,18 @@ function tacticalCotPdfHtml(d){
   const usd = d.moneda === 'USD';
   const prods = (d.productos || []).filter(Boolean);
   const uno = prods.length === 1;
+  // Conde 2026-12-18: la medida no se repite -- si una etiqueta ya está en el nombre, se quita.
+  const tqNorm = s => String(s || '').toLowerCase().replace(/×/g, 'x').replace(/,/g, '.').replace(/\s+/g, '');
+  prods.forEach(p => { const nt = tqNorm(p.titulo); p.destacados = (p.destacados || []).filter(c => !nt.includes(tqNorm(c))); });
+  // Las líneas cotizadas no se ofrecen en "también hacemos" (no ofrecer bolsas en una cotización de bolsas).
+  const lineasCot = new Set(prods.map(p => p.linea).filter(Boolean));
+  const tambienCorto = TQ_TAMBIEN_CORTO.filter(x => !x[1].some(c => lineasCot.has(c))).map(x => x[0]);
+  const tambienPedido = (() => {   // versión del pedido de varios productos: sin negrita y con el merchandising al final
+    const l = tambienCorto.filter(x => !x.startsWith('**'));
+    if(tambienCorto.some(x => x.startsWith('**'))) l.push('mugs, esferos y kits');
+    const s = l.join(' · ');
+    return s.charAt(0).toUpperCase() + s.slice(1);
+  })();
   const cli = d.cliente || {};
   const fecha = d.fecha instanceof Date ? d.fecha : new Date(d.fecha || Date.now());
   const fechaTxt = fecha.toLocaleDateString('es-CO', {year:'numeric', month:'long', day:'numeric'});
@@ -477,6 +594,7 @@ function tacticalCotPdfHtml(d){
 
   let pag1 = '';
   let pag2Prod = '';
+  let fichaEnPag1 = false;
   if(uno){
     const p = prods[0];
     const filas = p.filas.slice().sort((a, b) => a.cantidad - b.cantidad);
@@ -489,6 +607,15 @@ function tacticalCotPdfHtml(d){
         <td class="tq-u"><b>${fmt(f.unitario)}</b> c/u${notaPrecio ? `<span class="tq-mini">${notaPrecio}</span>` : ''}</td>
         <td><span class="tq-t tq-c">${fmt(f.total)}</span>${notaTotal ? `<span class="tq-mini">${notaTotal}</span>` : ''}</td></tr>`;
     }).join('');
+    // Ficha técnica en la página 1 (Conde 2026-12-18: quedaba un espacio en blanco al final de la hoja).
+    // Solo si cabe: se estiman las filas que ocupa en dos columnas; si es larga, sigue en la página 2.
+    if(p.fichaFilas && p.fichaFilas.length){
+      const lin = t => Math.ceil(String(t).length / 105);
+      const cortos = p.fichaFilas.filter(f => String(f[1]).length <= 48).length;
+      const filasVis = Math.ceil(cortos / 2) + p.fichaFilas.filter(f => String(f[1]).length > 48).reduce((s, f) => s + lin(f[1]), 0) + (p.detalle ? lin(p.detalle) + 1 : 0);   // la descripción también sale bajo el nombre
+      // medido en el navegador: con 3 cantidades caben 4 filas; cada cantidad extra ocupa ~2 filas de la ficha
+      fichaEnPag1 = filasVis <= 4 - Math.max(0, filas.length - 3) * 2;
+    }
     const sub = (p.detalle && (!p.destacados.length || p.fichaFilas)) ? `<p class="tq-sub">${tqEsc(tqResumenCorto(p.detalle, 190))}</p>` : '';
     const chips = p.destacados.length ? `<div class="tq-chips">${p.destacados.map(c => `<span>${tqEsc(c)}</span>`).join('')}</div>` : '';
     pag1 = `
@@ -508,10 +635,11 @@ function tacticalCotPdfHtml(d){
         ${p.videoUrl ? `<a class="tq-yt" href="${p.videoUrl}">${TQ_YT_SVG(38, 27)}<div><b>Mira un video de ${tqEsc(p.articulo)} similar ${/^una /.test(p.articulo) ? 'a la' : 'al'} que quieres</b><span>Así se ve terminado · en YouTube</span></div></a>` : ''}
       </div>
       ${finalHtml}
+      ${fichaEnPag1 ? `<div class="tq-ficha1"><h2 class="tq-h">Ficha técnica</h2>${tqFichaProducto(p, true)}</div>` : ''}
       <div class="tq-aviso"><div class="t">¿Sabías que también<br><em>hacemos esto con tu marca?</em></div>
-        <div class="l"><b>Termos, mugs, esferos y kits</b> · bolsas · cajas y empaques · calendarios · catálogos · carpetas · agendas · rompecabezas.</div>
+        <div class="l">${tambienCorto.map(tqNeg).join(' · ')}.</div>
         <div class="ir">Ver página 2 →</div></div>`;
-    pag2Prod = `<h2 class="tq-h">Ficha técnica</h2>${tqFichaProducto(p) || `<dl class="tq-ficha"><dd class="ancho">${tqNeg(p.titulo)}</dd></dl>`}`;
+    pag2Prod = fichaEnPag1 ? '' : `<h2 class="tq-h">Ficha técnica</h2>${tqFichaProducto(p) || `<dl class="tq-ficha"><dd class="ancho">${tqNeg(p.titulo)}</dd></dl>`}`;
   } else {
     const compacto = prods.length >= 5;
     const filasHtml = prods.map(p => {
@@ -549,19 +677,19 @@ function tacticalCotPdfHtml(d){
   const tambien = prods.length >= 7 ? '' : uno ? `<div class="tq-tambien">
       <div class="tq-tambien-top"><h2 class="tq-h">También lo hacemos con tu marca</h2><span>Todo en un solo proveedor, un solo pedido y un solo despacho.</span></div>
       ${lineaSug ? `<div class="tq-sug">Para acompañar ${lineaSug[0]}: <b>${lineaSug[1]}.</b><a class="tq-btn-v" href="${linkAgregar}">Cotízalos en el mismo pedido</a></div>` : ''}
-      <div class="tq-lineas">${TQ_LINEAS_TAMBIEN.map(x => `<div class="tq-linea"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${x[0]}</svg><div><b>${x[1]}</b><span>${x[2]}</span></div></div>`).join('')}</div>
+      <div class="tq-lineas">${TQ_LINEAS_TAMBIEN.filter(x => !x[3].some(c => lineasCot.has(c))).slice(0, 8).map(x => `<div class="tq-linea"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${x[0]}</svg><div><b>${x[1]}</b><span>${x[2]}</span></div></div>`).join('')}</div>
     </div>` : `<div class="tq-tambien corto"><h2 class="tq-h">También lo hacemos con tu marca</h2>
-      <p>Cajas y empaques · catálogos · carpetas · agendas · rompecabezas · mugs, esferos y kits.</p>
+      <p>${tqEsc(tambienPedido)}.</p>
       <a class="tq-btn-v" href="${linkAgregar}">Agrégalo a este pedido</a></div>`;
 
   const datosEmpresa = [info.nit, info.direccion, webTxt, info.correo, info.telefono].filter(Boolean).map(tqEsc).join(' · ');
   return `<div class="tq">
     <div class="tq-pag">
       ${enc}${para}${pag1}
-      <div class="tq-pie"><span class="sig">Ficha técnica, condiciones${uno ? ' y otros productos con tu marca' : ''} en la página 2 →</span><span>Página 1 de 2</span></div>
+      <div class="tq-pie"><span class="sig">${fichaEnPag1 ? 'Cómo trabajamos, condiciones y otros productos con tu marca' : `Ficha técnica, condiciones${uno ? ' y otros productos con tu marca' : ''}`} en la página 2 →</span><span>Página 1 de 2</span></div>
     </div>
     <div class="tq-pag">
-      <div class="tq-enc2">${logo ? `<img src="${logo}" alt="">` : ''}<div><b>${tqEsc(ot)}</b> · ${tqEsc(cli.empresa || 'Cliente')} · Ficha técnica y condiciones</div></div>
+      <div class="tq-enc2">${logo ? `<img src="${logo}" alt="">` : ''}<div><b>${tqEsc(ot)}</b> · ${tqEsc(cli.empresa || 'Cliente')} · ${fichaEnPag1 ? 'Cómo trabajamos y condiciones' : 'Ficha técnica y condiciones'}</div></div>
       ${pag2Prod}
       <h2 class="tq-h">Cómo trabajamos</h2>
       <div class="tq-pasos">
