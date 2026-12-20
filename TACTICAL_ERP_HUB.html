@@ -6699,7 +6699,7 @@
           } else {
             h += `<div class="sec"><h4>Sin pedido todavía</h4><p style="margin:0">${bjEsc(c.producto === 'Sin definir' ? 'Aún no ha definido qué producto quiere.' : 'Le interesa: ' + c.producto + (c.fichas ? ' de ' + c.fichas + ' fichas' : '') + '.')}</p></div>`;
           }
-          h += `<div class="sec"><h4>Clasificación</h4>${fila('Producto', c.producto)}${c.fichas ? fila('Tamaño', c.fichas + ' fichas') : ''}${c.forma ? fila('Forma', c.forma) : ''}${fila('Tipo de cliente', c.tipo)}${d && d.ocasion ? fila('Ocasión', d.ocasion) : ''}</div>`;
+          h += `<div class="sec"><h4>Clasificación</h4>${fila('Producto', c.producto)}${c.fichas ? fila('Tamaño', c.fichas + ' fichas') : ''}${c.forma ? fila('Forma', c.forma) : ''}${fila('Tipo de cliente', c.tipo)}${d && d.ocasion ? fila('Ocasión', d.ocasion) : ''}${fila('Novedades y promociones', c.autorizaNovedades === true ? '✅ Autorizó' : c.autorizaNovedades === false ? '🚫 No autoriza' : 'Sin autorización')}</div>`;
           p.innerHTML = h;
           bjCargarImagenes();
         }
