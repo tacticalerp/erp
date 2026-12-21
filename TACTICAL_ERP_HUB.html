@@ -6705,6 +6705,7 @@
             if(ped.manual) h += `<div class="sec"><p style="margin:0;font-size:.8rem;color:#54656f">Pedido creado por ${bjEsc(ped.creadoPor || 'un asesor')} desde la Bandeja.${ped.fotos.comprobante ? '' : ' Sin comprobante: confirma el pago antes de aprobar.'}</p></div>`;
             if(!ped.aprobado && (ped.fotos.comprobante || ped.manual)) h += `<div class="sec"><button class="pbt v" onclick="bjAprobar('${ped.id}')">✔ Aprobar a Kanban</button></div>`;
             if(ped.aprobado) h += `<div class="sec"><button class="pbt v" onclick="bjAbrirKanban()">Abrir en el Kanban</button></div>`;
+            if(!ped.express && !ped.iman && !ped.frase) h += `<div class="sec"><button class="pbt g" onclick="bjEditarPedido()" title="Corregir tamaños, cantidades, envío, anticipo o comprobante">✎ Editar pedido</button></div>`;
           } else if(d && d.lead){
             h += `<div class="sec"><h4>Caso para asesor</h4><p style="margin:0 0 8px">${bjEsc(d.lead.motivo)}</p>${d.lead.cantidadAprox ? fila('Cantidad aprox.', d.lead.cantidadAprox + ' unidades') : ''}<button class="pbt v" style="margin-top:8px" onclick="bjCrearPedido()">+ Crear pedido</button></div>`;
           } else {
@@ -6865,8 +6866,8 @@
               <div class="cplb">${k.imgs.length ? 'Foto de este rompecabezas (toca para elegirla)' : 'No hay fotos del cliente en este chat: se usará la última foto que haya enviado, si existe.'}</div>
               <div class="cpfs">${k.imgs.map((im, j) => bjCPMini(it.foto === j, im, `bjCPFoto(${i},${j})`)).join('')}</div></div>`;
           }).join('');
-          return `<h3>Crear pedido</h3>
-            ${k.caso ? `<p class="sub"><b>Caso para asesor:</b> ${bjEsc(k.caso)}</p>` : '<p class="sub">Arma el pedido con lo que acordaste con el cliente. Antes de crearlo lo revisas en un resumen.</p>'}
+          return `<h3>${k.editId ? 'Editar pedido' : 'Crear pedido'}</h3>
+            ${k.editId ? `<p class="sub">Cambia lo que haga falta y toca «Revisar». ${k.aprobado ? '<b>Este pedido ya está aprobado:</b> al guardar te pregunto si actualizo también su ficha del Kanban.' : ''}</p>` : ''}${k.editId ? '' : (k.caso ? `<p class="sub"><b>Caso para asesor:</b> ${bjEsc(k.caso)}</p>` : '<p class="sub">Arma el pedido con lo que acordaste con el cliente. Antes de crearlo lo revisas en un resumen.</p>')}
             <div class="cplb">Nombre del cliente</div><input type="text" value="${bjEsc(k.nombre)}" oninput="bjCP.nombre=this.value" maxlength="80">
             ${k.pedeCel ? `<div class="cplb">Celular de contacto (este chat no trae número)</div><input type="text" value="${bjEsc(k.cel)}" oninput="bjCP.cel=this.value" placeholder="3001234567" inputmode="tel">` : ''}
             <div class="cplb" style="margin-top:10px">Rompecabezas</div>${filas}
@@ -6910,7 +6911,7 @@
         function bjCPCuerpo(){
           const k = bjCP, im = j => (j === null || j === undefined || !k.imgs[j]) ? null : k.imgs[j].ruta;
           return { nombre: k.nombre.trim(), celContacto: k.cel.trim() || undefined, caja: k.caja,
-            items: k.items.map(it => ({ forma: it.forma, talla_index: it.talla === '' ? null : Number(it.talla), cantidad: it.cantidad, fotoRuta: im(it.foto) || undefined })) };
+            items: k.items.map(it => ({ forma: it.forma, talla_index: it.talla === '' ? null : Number(it.talla), cantidad: it.cantidad, fotoRuta: im(it.foto) || it.fotoPrev || undefined })) };
         }
         function bjCPCalc(){
           clearTimeout(bjCPTimer);
@@ -6941,7 +6942,7 @@
             return `<div class="cpit"><b>${it.cantidad} × ${bjEsc(f.label)} · ${t.fichas} fichas · ${t.medida} cm</b> <span class="sub" style="display:inline">(${bjCopTxt(t.precio)} c/u)</span>
               <div class="cpfs" style="margin-top:6px">${it.foto !== null && k.imgs[it.foto] ? bjCPMini(true, k.imgs[it.foto], '') : '<span class="sub" style="color:#b45309">Sin foto elegida: se usará la última foto que envió el cliente.</span>'}</div></div>`;
           }).join('');
-          return `<h3>Revisa el pedido</h3><p class="sub">Esto es lo que se va a registrar. Si algo está mal, vuelve y modifícalo.</p>
+          return `<h3>${k.editId ? 'Revisa los cambios' : 'Revisa el pedido'}</h3><p class="sub">Esto es lo que se va a registrar. Si algo está mal, vuelve y modifícalo.</p>
             <div class="fila-m"><span>Cliente</span><b style="margin-left:auto">${bjEsc(k.nombre)}</b></div>
             ${k.cel.trim() ? `<div class="fila-m"><span>Celular</span><b style="margin-left:auto">${bjEsc(k.cel)}</b></div>` : ''}
             ${lineas}
@@ -6955,12 +6956,21 @@
             <div class="fila-m"><span>Saldo pendiente</span><b style="margin-left:auto">${bjCopTxt(v.saldo)}</b></div>
             <div class="cplb" style="margin-top:8px">Comprobante de pago</div>
             <div class="cpfs">${k.comp !== null && k.imgs[k.comp] ? bjCPMini(true, k.imgs[k.comp], '') : '<span class="sub" style="color:#b45309">Sin comprobante: confirma tú el pago antes de aprobar a Kanban.</span>'}</div>
-            <div class="acciones"><button class="bt g" onclick="bjCP.paso='form';bjCPPintar()">← Modificar</button><button class="bt g" onclick="bjCPEnviar(false)">Crear pedido</button><button class="bt v" onclick="bjCPEnviar(true)">✔ Crear y aprobar a Kanban</button></div>`;
+            <div class="acciones"><button class="bt g" onclick="bjCP.paso='form';bjCPPintar()">← Modificar</button>${k.editId ? '<button class="bt v" onclick="bjCPEnviar(false)">💾 Guardar cambios</button>' : '<button class="bt g" onclick="bjCPEnviar(false)">Crear pedido</button><button class="bt v" onclick="bjCPEnviar(true)">✔ Crear y aprobar a Kanban</button>'}</div>`;
         }
         async function bjCPEnviar(aprobar){
           const k = bjCP; if(!k || k.enviando) return; k.enviando = true;
           const body = Object.assign(bjCPCuerpo(), { enBogota: k.bogota !== 'no', recoge: k.bogota === 'recoge', envio: Number(k.envio) || 0, anticipo: Number(k.anticipo) > 0 ? Number(k.anticipo) : undefined, totalAcordado: Number(k.acordado) > 0 ? Number(k.acordado) : undefined,
             comprobanteRuta: (k.comp !== null && k.imgs[k.comp]) ? k.imgs[k.comp].ruta : undefined, por: bjNombreUsuario() });
+          const vals = bjCPValores();
+          if(k.editId){
+            try { await bjApi(`/api/pedidos/${k.editId}/editar`, {method:'POST', body: JSON.stringify(body)}); }
+            catch(e){ k.enviando = false; tacticalAviso('No se pudo guardar el pedido: ' + e.message); return; }
+            const nuevos = k.items.map(it => { const fo = bjCatPed.formas.find(x => x.key === it.forma), t = fo.tallas.find(x => String(x.idx) === String(it.talla)); return { forma: it.forma, fichas: t.fichas, medida: t.medida, cantidad: it.cantidad }; });
+            bjCPCerrar(); tacticalAviso('Pedido actualizado');
+            if(k.aprobado) await bjSincronizarFicha(k, nuevos, vals.prod);
+            await bjTick(); bjRefrescarDatos(); return;
+          }
           let r;
           try { r = await bjApi(`/api/conversaciones/${bjSel}/crear-pedido`, {method:'POST', body: JSON.stringify(body)}); }
           catch(e){ k.enviando = false; tacticalAviso('No se pudo crear el pedido: ' + e.message); return; }
@@ -6969,6 +6979,61 @@
           await bjTick();
           if(aprobar) await bjAprobar(r.id);
           else { if(!bjPanel) bjTogglePanel(); else bjRefrescarDatos(); }
+        }
+
+        // ---------- Editar un pedido ya creado (Conde 2026-12-21) ----------
+        async function bjEditarPedido(){
+          const c = bjChats.find(x => x.phone === bjSel); if(!c) return;
+          if(!bjCatPed){ try { bjCatPed = await bjApi('/api/pedido-manual/catalogo'); } catch(e){ tacticalAviso('No se pudo cargar el catálogo del bot: ' + e.message); return; } }
+          try { bjDatos = await bjApi(`/api/conversaciones/${bjSel}/datos`); } catch(e){}
+          const p = bjDatos && bjDatos.pedido; if(!p){ tacticalAviso('Este chat no tiene un pedido para editar'); return; }
+          const imgs = bjImagenesCliente();
+          const items = (p.items || []).map(it => {
+            const f = bjCatPed.formas.find(x => x.key === it.forma);
+            const t = f && (f.tallas.find(x => x.fichas === it.fichas && x.medida === it.medida && x.precio === it.precioUnitario) || f.tallas.find(x => x.fichas === it.fichas && x.medida === it.medida));
+            const j = it.fotoOriginal ? imgs.findIndex(im => im.ruta === it.fotoOriginal) : -1;
+            return { forma: it.forma || 'rectangular', talla: t ? String(t.idx) : '', cantidad: it.cantidad || 1, foto: j >= 0 ? j : null, fotoPrev: it.fotoOriginal || null };
+          });
+          const compBase = p.fotos && p.fotos.comprobante, jc = compBase ? imgs.findIndex(im => im.ruta.split('/').pop() === compBase) : -1;
+          bjCP = { paso: 'form', editId: p.id, aprobado: !!p.aprobado, fichaId: p.fichaKanbanId || null, pedidoFecha: p.fecha, nombreAntes: p.nombre || '', totalAntes: p.total || 0,
+            nombre: p.nombre || bjNombreChat(c), cel: p.celContacto || '', pedeCel: !/^\d+$/.test(String(c.phone)), imgs, caso: '', items, caja: p.caja || 'estandar',
+            bogota: p.recoge ? 'recoge' : (p.enBogota === true ? 'si' : p.enBogota === false ? 'no' : ''), envio: p.envio == null ? '' : String(p.envio),
+            acordado: (p.totalCalculado && p.total !== p.totalCalculado) ? String(p.total) : '', anticipo: p.anticipo ? String(p.anticipo) : '', comp: jc >= 0 ? jc : null, calc: null };
+          bjCPPintar();
+        }
+        // Si el pedido ya estaba aprobado, la ficha del Kanban se corrige también (líneas, título, nombre de la foto del plotter, entrega y valor del cliente en el CRM).
+        async function bjSincronizarFicha(k, items, nuevoTotal){
+          let f = k.fichaId ? db_kanban.find(x => x.id === k.fichaId) : null;
+          if(!f){
+            const ini = k.pedidoFecha ? new Date(k.pedidoFecha).getTime() - 60000 : 0;
+            f = db_kanban.filter(x => x.origen === 'bot_whatsapp' && String(x.titulo || '').includes(k.nombreAntes || '\u0000') && new Date(x.fechaCreacion).getTime() >= ini)
+              .sort((a, b) => new Date(b.fechaCreacion) - new Date(a.fechaCreacion))[0];
+          }
+          if(!f){ tacticalAviso('El pedido se guardó, pero no encontré su ficha en el Kanban: corrígela allí a mano.'); return; }
+          if(!confirm(`Este pedido ya está en el Kanban:\n${f.ot || ''} · ${f.titulo}\n\n¿Actualizar también esa ficha con los cambios (tamaños, cantidades, título y nombre de la foto del plotter)?`)) return;
+          const pre = ((String(f.titulo || '').match(/^(.*?)Rompecabezas B2C/) || [])[1]) || '';
+          f.titulo = `${pre}Rompecabezas B2C Láser — ${items.map(it => `${it.fichas}f x${it.cantidad}`).join(' + ')} — ${k.nombre.trim()}`;
+          f.lineas = items.map((it, i) => ({ linea: 'rompecabezas', desc: `${it.cantidad}x Láser - ${it.forma} ${it.medida}cm (${it.fichas}f)`, cantidad: it.cantidad,
+            fotoUrl: ((f.lineas || [])[i] && f.lineas[i].fotoUrl) || ((f.lineas || [])[0] && f.lineas[0].fotoUrl) || null }));
+          if(k.bogota) f.entrega = k.bogota === 'no' ? 'Fuera de Bogotá (transportadora)' : 'Bogotá';
+          await tacticalSyncFichaKanban(f);
+          try{
+            const filas = db_kanban_bot_fotos.filter(x => x.ficha_id === f.id).sort((a, b) => (a.orden || 0) - (b.orden || 0)), usados = {};
+            for(let i = 0; i < filas.length && i < items.length; i++){
+              const fecha = ((filas[i].nombre || '').match(/_(\d{4}-\d{2}-\d{2})(?:_\d+)?$/) || [])[1] || new Date(Date.now() - 5*3600e3).toISOString().slice(0,10);
+              const base = botFotoNombre(k.nombre.trim(), items[i].fichas, items[i].medida, fecha);
+              usados[base] = (usados[base] || 0) + 1;
+              const cambios = { nombre: usados[base] > 1 ? base + '_' + usados[base] : base, fichas: items[i].fichas, medida: items[i].medida };
+              const cambiada = k.items[i] && k.items[i].foto !== null && k.imgs[k.items[i].foto];
+              if(cambiada) cambios.ruta_original = k.imgs[k.items[i].foto].ruta;
+              const { error } = await tacticalSupabase.from('kanban_bot_fotos').update(cambios).eq('id', filas[i].id);
+              if(!error) Object.assign(filas[i], cambios);
+            }
+          }catch(e){ console.warn('kanban_bot_fotos (editar)', e); }
+          const cli = db_clientes.find(c => c.id === f.idCli);
+          if(cli && nuevoTotal !== k.totalAntes){ cli.ltv = (cli.ltv || 0) + (nuevoTotal - k.totalAntes); tacticalSyncClientes(db_clientes); }
+          if(typeof renderKanban === 'function'){ try { renderKanban(); } catch(_){} }
+          tacticalAviso(`Ficha ${f.ot || ''} actualizada en el Kanban`);
         }
 
         function bjAbrirModal(html){ const m = bjQ('modal'); m.innerHTML = `<div class="caja">${html}</div>`; m.classList.add('on'); }
@@ -7720,7 +7785,7 @@
           await botwaGuardarExtrasFicha(fichaId, celFicha, direccion, fotosFicha);
           tacticalCrearTareaRompecabezas(decision, p.nombre, itemsBot);
 
-          botwaMarcarImportadoEnBot(p.id);
+          botwaMarcarImportadoEnBot(p.id, fichaId);
           botwaPedidos = botwaPedidos.filter(x=>x.id!==id);
           renderBotwaLista();
           tacticalAviso(`Pedido aprobado a Kanban con la ${ot} (${decision === 'diseno' ? 'requiere diseño' : 'solo impresión'}). Se creó el cliente en el CRM, la tarea en Diseño y la ficha en el Kanban (columna ${decision === 'diseno' ? 'Cotización Aprobada' : 'Diseño'}).`);
@@ -7747,10 +7812,10 @@
           renderBotwaLista();
           tacticalAviso('Marcado como contactado. El cliente quedó guardado en el CRM para seguimiento, y el bot ya no le va a responder a ese número (lo reactivas desde "Clientes con el bot en pausa" cuando cierres el caso).');
         }
-        async function botwaMarcarImportadoEnBot(id){
+        async function botwaMarcarImportadoEnBot(id, fichaId){
           const url = botwaUrlBase(), key = botwaKey();
           try{
-            await fetch(`${url}/api/pedidos-pendientes/${id}/marcar-importado`, { method:'POST', headers:{'x-api-key':key} });
+            await fetch(`${url}/api/pedidos-pendientes/${id}/marcar-importado`, { method:'POST', headers:{'x-api-key':key, 'content-type':'application/json'}, body: JSON.stringify({ fichaId: fichaId || undefined }) });
           }catch(e){ console.error('No se pudo marcar como importado en el bot', e); }
         }
         // El bot deja de responderle por WhatsApp a este número hasta que alguien lo reactive a mano
