@@ -6270,6 +6270,16 @@
   .caja input[type=text], .caja select, .caja textarea{border:1px solid #cbd5e0; border-radius:6px; padding:6px 8px; font:inherit; font-size:.88rem; width:100%}
   .caja .acciones{display:flex; gap:8px; justify-content:flex-end; margin-top:12px; flex-wrap:wrap}
   .caja .x{margin-left:auto; color:#c53030; cursor:pointer; font-weight:700; padding:0 6px}
+  .caja.ancha{width:min(580px,94%)}
+  .cpit{border:1px solid var(--wa-line); border-radius:8px; padding:8px; margin-bottom:8px}
+  .cprow{display:flex; gap:6px; align-items:center; flex-wrap:wrap} .cprow select{flex:1 1 150px; width:auto}
+  .cprow .cpq{width:62px; border:1px solid #cbd5e0; border-radius:6px; padding:6px; font:inherit; font-size:.88rem}
+  .cplb{font-size:.72rem; color:var(--wa-sub); margin:6px 0 3px}
+  .cpfs{display:flex; gap:6px; flex-wrap:wrap}
+  .cpth{display:inline-flex; align-items:center; justify-content:center; width:56px; height:56px; border-radius:6px; background:#e9edef center/cover no-repeat; border:3px solid transparent; cursor:pointer; box-sizing:border-box}
+  .cpth.on{border-color:var(--wa-green)}
+  .cptot{margin:10px 0 6px; padding:8px; background:#f0f7f2; border-radius:8px; font-size:.86rem}
+  .ch{height:auto; min-height:59px} .ch .acc{flex-wrap:wrap; justify-content:flex-end; max-width:78%}
   .sw{display:inline-block; width:22px; height:22px; border-radius:50%; cursor:pointer; border:3px solid transparent}
   .sw.on{border-color:#111b21}
   .chipE{display:inline-block; color:#fff; font-size:.74rem; font-weight:700; padding:2px 9px; border-radius:10px}
@@ -6584,7 +6594,7 @@
           const vencida = bjRest(c) <= 0;
           let entrada;
           // Celular: el encabezado oculta sus botones (poco espacio), así que "Devolver al bot" y "Resuelto" van en una fila propia sobre la caja de escribir.
-          const devM = tomado ? '<div class="devm"><button class="bt g" onclick="bjDevolver()">🤖 Devolver al bot</button><button class="bt g" onclick="bjResolver()">✓ Resuelto</button><button class="bt g" onclick="bjPerdido()">✗ Perdido</button>' + '</div>' : '';
+          const devM = tomado ? '<div class="devm"><button class="bt g" onclick="bjDevolver()">🤖 Devolver al bot</button><button class="bt g" onclick="bjResolver()">✓ Resuelto</button><button class="bt g" onclick="bjPerdido()">✗ Perdido</button><button class="bt v" onclick="bjCrearPedido()">+ Crear pedido</button>' + '</div>' : '';
           if(vencida) entrada = `${tomado ? `<div class="opc-t" onclick="bjToggleOpc()"><span class="fl">${bjOpcAbierta ? '▾' : '▴'}</span><span class="lbl">Opciones del chat</span></div><div class="opc ${bjOpcAbierta ? '' : 'cerrada'}" id="opc">${devM}</div>` : ''}<div class="bloqueo"><span>⏱ Pasaron más de 24 h desde el último mensaje del cliente. WhatsApp solo permite enviarle una <b>plantilla aprobada</b>.</span>${tomado ? '<button class="bt v" onclick="bjAbrirPlantillas()">Enviar plantilla</button>' : '<button class="bt v" onclick="bjTomar()">Tomar este chat</button>'}</div>`;
           else if(tomado) entrada = `<div class="opc-t" onclick="bjToggleOpc()"><span class="fl">${bjOpcAbierta ? '▾' : '▴'}</span><span class="lbl">${bjModo === 'nota' ? '📝 Nota interna' : 'Opciones del chat'}</span><span class="ayuda-r" id="estado-env"></span></div><div class="opc ${bjOpcAbierta ? '' : 'cerrada'}" id="opc"><div class="herr"><button onclick="bjQ('arch').click()">${BJ_SVG.clip}<span>Adjuntar</span></button>${bjModo === 'nota' ? '' : '<button onclick="bjRapAbrir()">' + BJ_SVG.rayo + '<span>Respuestas</span></button><button onclick="bjQ(\'cam\').click()">' + BJ_SVG.cam + '<span>Cámara</span></button>'}</div>${devM}<div class="modo"><span class="${bjModo === 'resp' ? 'on' : ''}" onclick="bjModo='resp';bjPintarChat()">Responder al cliente</span><span class="n ${bjModo === 'nota' ? 'on' : ''}" onclick="bjModo='nota';bjPintarChat()">Nota interna</span><span class="ayuda-r" onclick="bjAbrirEditorRapidas()">✎ Respuestas rápidas</span></div></div>
             <div class="ent"><div class="rapidas" id="rap"></div><div class="emo" id="emo">${BJ_EMOJIS.map(e => `<span onmousedown="event.preventDefault()" onclick="bjEmojiPoner('${e}')">${e}</span>`).join('')}</div><div class="caja"><span class="ico" title="Emojis" onclick="bjEmojiAbrir()"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="9.2"/><path d="M8 14.2c1 1.6 2.4 2.4 4 2.4s3-.8 4-2.4"/><circle cx="9" cy="9.6" r=".9" fill="currentColor" stroke="none"/><circle cx="15" cy="9.6" r=".9" fill="currentColor" stroke="none"/></svg></span><textarea id="txt" rows="1" placeholder="${bjModo === 'nota' ? 'Nota interna (el cliente no la ve)' : 'Mensaje'}" oninput="bjRap();bjIconoEnv()" onkeydown="if(event.key==='Enter'&&!event.shiftKey&&window.innerWidth>900){event.preventDefault();bjEnvOMic();}"></textarea><span class="ico" title="Adjuntar" onclick="bjQ('arch').click()">${BJ_SVG.clip}</span>${bjModo === 'nota' ? '' : '<span class="ico" title="Respuestas rápidas" onclick="bjRapAbrir()">' + BJ_SVG.rayo + '</span>'}<input type="file" id="arch" style="display:none" accept="image/jpeg,image/png,image/webp,video/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt" onchange="bjArchivoElegido(this)">${bjModo === 'nota' ? '' : '<span class="ico" title="Cámara" onclick="bjQ(\'cam\').click()">' + BJ_SVG.cam + '</span><input type="file" id="cam" style="display:none" accept="image/*,video/*" capture="environment" onchange="bjArchivoElegido(this)">'}</div><div class="gbar"><span class="punto">●</span><span class="gt" id="gt">0:00</span><span class="gdes" id="gdes">‹ Desliza para cancelar</span></div><button class="env" id="envb" onclick="bjEnvOMic()" onpointerdown="bjMicDown(event)" onpointermove="bjMicMove(event)" onpointerup="bjMicUp(event)" onpointercancel="bjMicCancelar()" oncontextmenu="return false">${BJ_SVG.mic}</button></div>`;
@@ -6593,7 +6603,7 @@
           h.innerHTML = `
             <div class="ch"><span class="volver" onclick="bjCerrar()">${BJ_SVG.atras}</span><div class="av" style="background:${bjColor(c)}">${bjEsc(bjIni(c))}</div>
               <div class="info" onclick="bjTogglePanel()"><b>${bjEsc(bjNombreChat(c))}</b><small>${bjEsc(bjIdTexto(c))} · toca para ver datos del pedido</small></div>
-              <div class="acc">${tomado ? '<button class="bt g" onclick="bjDevolver()">Devolver al bot</button><button class="bt g" onclick="bjResolver()">✓ Resuelto</button>' : ''}${c.archivado ? `<button class="bt g" onclick="bjDesarchivar('${c.phone}')">↩ Sacar de archivados</button>` : `<button class="bt g" onclick="bjPerdido('${c.phone}')">✗ Perdido</button>`}<button class="bt g" onclick="bjMarcarNoLeido('${c.phone}')" title="Dejar el chat como no leído para hacerle seguimiento después">● No leído</button><button class="bt g" onclick="bjAbrirEtiquetas()">🏷 Etiquetas</button>${bjEsAdmin() ? '<button class="bt g" onclick="bjReiniciarMemoria()" title="Borra lo que el bot recuerda de este cliente (para pruebas). El chat visible no se borra.">↺ Reiniciar bot</button>' : ''}<button class="bt g" onclick="bjTogglePanel()">Pedido / lead</button></div></div>
+              <div class="acc">${tomado ? '<button class="bt g" onclick="bjDevolver()">Devolver al bot</button><button class="bt g" onclick="bjResolver()">✓ Resuelto</button>' : ''}${c.archivado ? `<button class="bt g" onclick="bjDesarchivar('${c.phone}')">↩ Sacar de archivados</button>` : `<button class="bt g" onclick="bjPerdido('${c.phone}')">✗ Perdido</button>`}<button class="bt g" onclick="bjAbrirEtiquetas()">🏷 Etiquetas</button><button class="bt v" onclick="bjCrearPedido()" title="Armar el pedido con lo que acordaste con el cliente">+ Crear pedido</button><button class="bt g" onclick="bjTogglePanel()">Pedido / lead</button>${bjEsAdmin() ? '<button class="bt g" onclick="bjReiniciarMemoria()" title="Borra lo que el bot recuerda de este cliente (solo para pruebas). El chat visible no se borra.">↺ Reiniciar bot</button>' : ''}</div></div>
             <div class="banda-t" onclick="bjToggleBanda()"><span class="fl" id="banda-f">${bjBandaAbierta ? '▾' : '▸'}</span><span id="banda-r"></span></div>
             <div class="banda ${bjBandaAbierta ? '' : 'cerrada'}" id="banda"></div>
             <div class="msgs" id="msgs">${bjHtmlMensajes(c)}</div>${entrada}`;
@@ -6692,12 +6702,13 @@
               <div class="sec"><h4>Dinero</h4><div class="fila tot"><span>Total</span><span>${cop(ped.total)}</span></div>${fila('Anticipo 50%', cop(ped.anticipo))}${fila('Saldo', cop(ped.saldo))}</div>`;
             const fotos = [['Foto original', ped.fotos.original], ['Previsualización', ped.fotos.preview], ['Comprobante', ped.fotos.comprobante]].filter(x => x[1]);
             if(fotos.length) h += `<div class="sec"><h4>Fotos del pedido</h4><div class="mini">${fotos.map(([t, n]) => `<div class="foto" data-media="${bjEsc(n)}" data-full="${bjEsc(n)}" onclick="bjVerGrande(this)" style="height:62px;font-size:.66rem">${t}</div>`).join('')}</div></div>`;
-            if(!ped.aprobado && ped.fotos.comprobante) h += `<div class="sec"><button class="pbt v" onclick="bjAprobar('${ped.id}')">✔ Aprobar a Kanban</button></div>`;
+            if(ped.manual) h += `<div class="sec"><p style="margin:0;font-size:.8rem;color:#54656f">Pedido creado por ${bjEsc(ped.creadoPor || 'un asesor')} desde la Bandeja.${ped.fotos.comprobante ? '' : ' Sin comprobante: confirma el pago antes de aprobar.'}</p></div>`;
+            if(!ped.aprobado && (ped.fotos.comprobante || ped.manual)) h += `<div class="sec"><button class="pbt v" onclick="bjAprobar('${ped.id}')">✔ Aprobar a Kanban</button></div>`;
             if(ped.aprobado) h += `<div class="sec"><button class="pbt v" onclick="bjAbrirKanban()">Abrir en el Kanban</button></div>`;
           } else if(d && d.lead){
-            h += `<div class="sec"><h4>Caso para asesor</h4><p style="margin:0 0 8px">${bjEsc(d.lead.motivo)}</p>${d.lead.cantidadAprox ? fila('Cantidad aprox.', d.lead.cantidadAprox + ' unidades') : ''}</div>`;
+            h += `<div class="sec"><h4>Caso para asesor</h4><p style="margin:0 0 8px">${bjEsc(d.lead.motivo)}</p>${d.lead.cantidadAprox ? fila('Cantidad aprox.', d.lead.cantidadAprox + ' unidades') : ''}<button class="pbt v" style="margin-top:8px" onclick="bjCrearPedido()">+ Crear pedido</button></div>`;
           } else {
-            h += `<div class="sec"><h4>Sin pedido todavía</h4><p style="margin:0">${bjEsc(c.producto === 'Sin definir' ? 'Aún no ha definido qué producto quiere.' : 'Le interesa: ' + c.producto + (c.fichas ? ' de ' + c.fichas + ' fichas' : '') + '.')}</p></div>`;
+            h += `<div class="sec"><h4>Sin pedido todavía</h4><p style="margin:0">${bjEsc(c.producto === 'Sin definir' ? 'Aún no ha definido qué producto quiere.' : 'Le interesa: ' + c.producto + (c.fichas ? ' de ' + c.fichas + ' fichas' : '') + '.')}</p><button class="pbt v" style="margin-top:8px" onclick="bjCrearPedido()">+ Crear pedido</button></div>`;
           }
           h += `<div class="sec"><h4>Clasificación</h4>${fila('Producto', c.producto)}${c.fichas ? fila('Tamaño', c.fichas + ' fichas') : ''}${c.forma ? fila('Forma', c.forma) : ''}${fila('Tipo de cliente', c.tipo)}${d && d.ocasion ? fila('Ocasión', d.ocasion) : ''}${fila('Novedades y promociones', c.autorizaNovedades === true ? '✅ Autorizó' : c.autorizaNovedades === false ? '🚫 No autoriza' : 'Sin autorización')}</div>`;
           p.innerHTML = h;
@@ -6806,6 +6817,137 @@
           const nt = bjQ('txt'); if(nt) nt.focus();
         }
         // ---------- Etiquetas personalizadas ----------
+        // ---------- Crear pedido desde el chat (Conde 2026-12-21) ----------
+        // Cuando el cliente cierra con un asesor y el bot no registró el pedido: el asesor lo arma aquí, lo REVISA en un resumen y lo crea.
+        // Queda igual que un pedido del bot (mismo botón "Aprobar a Kanban"). El precio lo calcula el bot con su catálogo; se puede poner un total acordado.
+        let bjCP = null, bjCatPed = null, bjCPTimer = null;
+        const bjCopTxt = n => '$' + Math.round(n || 0).toLocaleString('es-CO');
+        function bjImagenesCliente(){
+          return bjMsgs.filter(m => m.by === 'cliente' && m.tipo === 'image' && m.media && typeof m.media === 'object' && m.media.ruta)
+            .slice(-14).map(m => ({ ruta: m.media.ruta, mini: m.media.mini || m.media.ruta }));
+        }
+        async function bjCrearPedido(){
+          const c = bjChats.find(x => x.phone === bjSel); if(!c) return;
+          if(!bjCatPed){ try { bjCatPed = await bjApi('/api/pedido-manual/catalogo'); } catch(e){ tacticalAviso('No se pudo cargar el catálogo del bot: ' + e.message); return; } }
+          if(!bjDatos){ try { bjDatos = await bjApi(`/api/conversaciones/${bjSel}/datos`); } catch(e){} }
+          const esNum = /^\d+$/.test(String(c.phone));
+          bjCP = { paso: 'form', nombre: bjNombreChat(c), cel: '', pedeCel: !esNum, imgs: bjImagenesCliente(), caso: (bjDatos && bjDatos.lead && bjDatos.lead.motivo) || '',
+            items: [{ forma: 'rectangular', talla: '', cantidad: 1, foto: null }], caja: 'estandar', bogota: '', acordado: '', comp: null, calc: null };
+          bjCPPintar();
+        }
+        function bjCPCerrar(){ bjCP = null; bjCerrarModal(); }
+        function bjCPMini(sel, im, fn){ return `<span class="cpth ${sel ? 'on' : ''}" data-media="${bjEsc(im.mini)}" onclick="${fn}"></span>`; }
+        function bjCPPintar(){
+          const k = bjCP, cat = bjCatPed; if(!k || !cat) return;
+          const caja0 = bjQ('modal').querySelector('.caja'), sc = caja0 ? caja0.scrollTop : 0;
+          let h;
+          if(k.paso === 'resumen') h = bjCPResumenHtml(); else h = bjCPFormHtml();
+          bjAbrirModal(h);
+          const caja = bjQ('modal').querySelector('.caja'); caja.classList.add('ancha'); caja.scrollTop = k.paso === 'resumen' ? 0 : sc;
+          bjCPCargarMiniaturas();
+          if(k.paso === 'form') bjCPCalc();
+        }
+        async function bjCPCargarMiniaturas(){
+          for(const el of bjQ('modal').querySelectorAll('.cpth[data-media]:not([data-listo])')){
+            el.setAttribute('data-listo', '1');
+            try { el.style.backgroundImage = `url("${await bjBlob(el.getAttribute('data-media'))}")`; } catch(e){ el.textContent = '📷'; }
+          }
+        }
+        function bjCPFormHtml(){
+          const k = bjCP, cat = bjCatPed;
+          const filas = k.items.map((it, i) => {
+            const forma = cat.formas.find(f => f.key === it.forma) || cat.formas[0];
+            return `<div class="cpit"><div class="cprow">
+                <select onchange="bjCPCambia(${i},'forma',this.value)">${cat.formas.map(f => `<option value="${f.key}" ${f.key === it.forma ? 'selected' : ''}>${bjEsc(f.label)}</option>`).join('')}</select>
+                <select onchange="bjCPCambia(${i},'talla',this.value)"><option value="">Elige el tamaño…</option>${forma.tallas.map(t => `<option value="${t.idx}" ${String(t.idx) === String(it.talla) ? 'selected' : ''}>${t.fichas} fichas · ${t.medida} cm · ${bjCopTxt(t.precio)}${t.nota ? ' · ' + bjEsc(t.nota) : ''}</option>`).join('')}</select>
+                <input type="number" min="1" max="500" value="${it.cantidad}" oninput="bjCPCambia(${i},'cantidad',this.value)" title="Cantidad" class="cpq">
+                ${k.items.length > 1 ? `<span class="x" onclick="bjCPQuitar(${i})" title="Quitar">✕</span>` : ''}</div>
+              <div class="cplb">${k.imgs.length ? 'Foto de este rompecabezas (toca para elegirla)' : 'No hay fotos del cliente en este chat: se usará la última foto que haya enviado, si existe.'}</div>
+              <div class="cpfs">${k.imgs.map((im, j) => bjCPMini(it.foto === j, im, `bjCPFoto(${i},${j})`)).join('')}</div></div>`;
+          }).join('');
+          return `<h3>Crear pedido</h3>
+            ${k.caso ? `<p class="sub"><b>Caso para asesor:</b> ${bjEsc(k.caso)}</p>` : '<p class="sub">Arma el pedido con lo que acordaste con el cliente. Antes de crearlo lo revisas en un resumen.</p>'}
+            <div class="cplb">Nombre del cliente</div><input type="text" value="${bjEsc(k.nombre)}" oninput="bjCP.nombre=this.value" maxlength="80">
+            ${k.pedeCel ? `<div class="cplb">Celular de contacto (este chat no trae número)</div><input type="text" value="${bjEsc(k.cel)}" oninput="bjCP.cel=this.value" placeholder="3001234567" inputmode="tel">` : ''}
+            <div class="cplb" style="margin-top:10px">Rompecabezas</div>${filas}
+            <button class="bt g" onclick="bjCPAgregar()">+ Otro tamaño o forma</button>
+            <div class="cprow" style="margin-top:10px"><div style="flex:1 1 150px"><div class="cplb">Caja</div><select onchange="bjCP.caja=this.value;bjCPCalc()">${bjCatPed.cajas.map(c => `<option value="${c.key}" ${c.key === k.caja ? 'selected' : ''}>${bjEsc(c.label)}${c.precio ? ' · +' + bjCopTxt(c.precio) + ' c/u' : ''}</option>`).join('')}</select></div>
+              <div style="flex:1 1 150px"><div class="cplb">Entrega</div><select onchange="bjCP.bogota=this.value"><option value="">Elige…</option><option value="si" ${k.bogota === 'si' ? 'selected' : ''}>En Bogotá</option><option value="no" ${k.bogota === 'no' ? 'selected' : ''}>Fuera de Bogotá (transportadora)</option></select></div></div>
+            <div class="cplb" style="margin-top:10px">Comprobante de pago (si ya lo enviaron; toca para elegirlo)</div>
+            <div class="cpfs">${k.imgs.length ? k.imgs.map((im, j) => bjCPMini(k.comp === j, im, `bjCPComp(${j})`)).join('') : '<span class="sub">No hay imágenes del cliente.</span>'}</div>
+            <div id="cptot" class="cptot">Calculando…</div>
+            <div class="cplb">Total acordado (solo si es distinto al calculado)</div><input type="text" inputmode="numeric" value="${bjEsc(k.acordado)}" oninput="bjCP.acordado=this.value.replace(/\\D/g,'')" placeholder="Déjalo vacío para usar el calculado">
+            <div class="acciones"><button class="bt g" onclick="bjCPCerrar()">Cancelar</button><button class="bt v" onclick="bjCPRevisar()">Revisar pedido →</button></div>`;
+        }
+        function bjCPCambia(i, campo, v){
+          const it = bjCP.items[i];
+          if(campo === 'forma'){ it.forma = v; it.talla = ''; it.foto = it.foto; bjCPPintar(); return; }
+          if(campo === 'talla'){ it.talla = v; bjCPCalc(); return; }
+          if(campo === 'cantidad'){ it.cantidad = Math.max(1, Math.min(500, parseInt(v, 10) || 1)); bjCPCalc(); }
+        }
+        function bjCPAgregar(){ const u = bjCP.items[bjCP.items.length - 1]; bjCP.items.push({ forma: u.forma, talla: '', cantidad: 1, foto: u.foto }); bjCPPintar(); }
+        function bjCPQuitar(i){ bjCP.items.splice(i, 1); bjCPPintar(); }
+        function bjCPFoto(i, j){ const it = bjCP.items[i]; it.foto = it.foto === j ? null : j; bjCPPintar(); }
+        function bjCPComp(j){ bjCP.comp = bjCP.comp === j ? null : j; bjCPPintar(); }
+        function bjCPCuerpo(){
+          const k = bjCP, im = j => (j === null || j === undefined || !k.imgs[j]) ? null : k.imgs[j].ruta;
+          return { nombre: k.nombre.trim(), celContacto: k.cel.trim() || undefined, caja: k.caja,
+            items: k.items.map(it => ({ forma: it.forma, talla_index: it.talla === '' ? null : Number(it.talla), cantidad: it.cantidad, fotoRuta: im(it.foto) || undefined })) };
+        }
+        function bjCPCalc(){
+          clearTimeout(bjCPTimer);
+          bjCPTimer = setTimeout(async () => {
+            const k = bjCP, el = bjQ('cptot'); if(!k || !el) return;
+            if(k.items.some(it => it.talla === '')){ k.calc = null; el.textContent = 'Elige el tamaño de cada rompecabezas para ver el total.'; return; }
+            try {
+              const r = await bjApi('/api/pedido-manual/calcular', {method:'POST', body: JSON.stringify(bjCPCuerpo())});
+              k.calc = r; if(bjQ('cptot')) bjQ('cptot').innerHTML = `${r.unidades} unidad(es) · <b>Total calculado ${bjCopTxt(r.total)}</b> · anticipo 50 %: ${bjCopTxt(r.anticipo)}`;
+            } catch(e){ k.calc = null; if(bjQ('cptot')) bjQ('cptot').textContent = e.message; }
+          }, 250);
+        }
+        function bjCPRevisar(){
+          const k = bjCP;
+          if(!k.nombre.trim()){ tacticalAviso('Escribe el nombre del cliente'); return; }
+          if(k.items.some(it => it.talla === '')){ tacticalAviso('Elige el tamaño de cada rompecabezas'); return; }
+          if(!k.bogota){ tacticalAviso('Elige si la entrega es en Bogotá o fuera de Bogotá (define la fecha de entrega)'); return; }
+          if(!k.calc){ tacticalAviso('Todavía no se pudo calcular el total: revisa los datos'); return; }
+          k.paso = 'resumen'; bjCPPintar();
+        }
+        function bjCPResumenHtml(){
+          const k = bjCP, cat = bjCatPed, r = k.calc, total = Number(k.acordado) > 0 ? Number(k.acordado) : r.total;
+          const caja = cat.cajas.find(c => c.key === k.caja);
+          const lineas = k.items.map(it => {
+            const f = cat.formas.find(x => x.key === it.forma), t = f.tallas.find(x => String(x.idx) === String(it.talla));
+            return `<div class="cpit"><b>${it.cantidad} × ${bjEsc(f.label)} · ${t.fichas} fichas · ${t.medida} cm</b> <span class="sub" style="display:inline">(${bjCopTxt(t.precio)} c/u)</span>
+              <div class="cpfs" style="margin-top:6px">${it.foto !== null && k.imgs[it.foto] ? bjCPMini(true, k.imgs[it.foto], '') : '<span class="sub" style="color:#b45309">Sin foto elegida: se usará la última foto que envió el cliente.</span>'}</div></div>`;
+          }).join('');
+          return `<h3>Revisa el pedido</h3><p class="sub">Esto es lo que se va a registrar. Si algo está mal, vuelve y modifícalo.</p>
+            <div class="fila-m"><span>Cliente</span><b style="margin-left:auto">${bjEsc(k.nombre)}</b></div>
+            ${k.cel.trim() ? `<div class="fila-m"><span>Celular</span><b style="margin-left:auto">${bjEsc(k.cel)}</b></div>` : ''}
+            ${lineas}
+            <div class="fila-m"><span>Caja</span><b style="margin-left:auto">${bjEsc(caja.label)}</b></div>
+            <div class="fila-m"><span>Entrega</span><b style="margin-left:auto">${k.bogota === 'si' ? 'En Bogotá' : 'Fuera de Bogotá (transportadora)'}</b></div>
+            <div class="fila-m"><span>Total${Number(k.acordado) > 0 && Number(k.acordado) !== r.total ? ' acordado' : ''}</span><b style="margin-left:auto">${bjCopTxt(total)}</b></div>
+            ${Number(k.acordado) > 0 && Number(k.acordado) !== r.total ? `<div class="sub" style="margin-top:4px;color:#b45309">El catálogo daba ${bjCopTxt(r.total)}; se registra el total acordado.</div>` : ''}
+            <div class="fila-m"><span>Anticipo 50 %</span><b style="margin-left:auto">${bjCopTxt(Math.round(total / 2))}</b></div>
+            <div class="cplb" style="margin-top:8px">Comprobante de pago</div>
+            <div class="cpfs">${k.comp !== null && k.imgs[k.comp] ? bjCPMini(true, k.imgs[k.comp], '') : '<span class="sub" style="color:#b45309">Sin comprobante: confirma tú el pago antes de aprobar a Kanban.</span>'}</div>
+            <div class="acciones"><button class="bt g" onclick="bjCP.paso='form';bjCPPintar()">← Modificar</button><button class="bt g" onclick="bjCPEnviar(false)">Crear pedido</button><button class="bt v" onclick="bjCPEnviar(true)">✔ Crear y aprobar a Kanban</button></div>`;
+        }
+        async function bjCPEnviar(aprobar){
+          const k = bjCP; if(!k || k.enviando) return; k.enviando = true;
+          const body = Object.assign(bjCPCuerpo(), { enBogota: k.bogota === 'si', totalAcordado: Number(k.acordado) > 0 ? Number(k.acordado) : undefined,
+            comprobanteRuta: (k.comp !== null && k.imgs[k.comp]) ? k.imgs[k.comp].ruta : undefined, por: bjNombreUsuario() });
+          let r;
+          try { r = await bjApi(`/api/conversaciones/${bjSel}/crear-pedido`, {method:'POST', body: JSON.stringify(body)}); }
+          catch(e){ k.enviando = false; tacticalAviso('No se pudo crear el pedido: ' + e.message); return; }
+          bjCPCerrar();
+          tacticalAviso('Pedido creado' + (aprobar ? '. Ahora apruébalo a Kanban.' : '. Cuando verifiques el pago, apruébalo a Kanban desde "Pedido / lead".'));
+          await bjTick();
+          if(aprobar) await bjAprobar(r.id);
+          else { if(!bjPanel) bjTogglePanel(); else bjRefrescarDatos(); }
+        }
+
         function bjAbrirModal(html){ const m = bjQ('modal'); m.innerHTML = `<div class="caja">${html}</div>`; m.classList.add('on'); }
         function bjCerrarModal(){ const m = bjQ('modal'); if(m){ m.classList.remove('on'); m.innerHTML = ''; } }
         async function bjReiniciarMemoria(){
