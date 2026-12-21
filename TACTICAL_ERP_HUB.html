@@ -6699,7 +6699,7 @@
             const ped = d.pedido;
             h += `<div class="sec"><h4>Pedido</h4>${fila('Estado', ped.estado)}${ped.items.map(i => fila(`${i.fichas} fichas · ${i.medida || ''} cm`, 'x' + i.cantidad)).join('')}
               ${ped.caja ? fila('Caja', ped.caja === 'estandar' ? 'Estándar (incluida)' : ped.caja) : ''}${ped.express ? fila('Entrega', 'EXPRESS x' + ped.cantidadExpress) : ''}${ped.iman ? fila('Con imán', 'x' + ped.cantidadIman) : ''}${ped.frase ? fila('Frase', `«${ped.frase}» · tipografía ${ped.tipografia}`) : ''}</div>
-              <div class="sec"><h4>Dinero</h4><div class="fila tot"><span>Total</span><span>${cop(ped.total)}</span></div>${fila('Anticipo 50%', cop(ped.anticipo))}${fila('Saldo', cop(ped.saldo))}</div>`;
+              <div class="sec"><h4>Dinero</h4><div class="fila tot"><span>Total</span><span>${cop(ped.total)}</span></div>${ped.manual ? fila('Envío', ped.recoge ? 'Recoge en fábrica' : cop(ped.envio || 0)) : ''}${fila(ped.manual ? 'Anticipo recibido' : 'Anticipo 50%', cop(ped.anticipo))}${fila('Saldo', cop(ped.saldo))}</div>`;
             const fotos = [['Foto original', ped.fotos.original], ['Previsualización', ped.fotos.preview], ['Comprobante', ped.fotos.comprobante]].filter(x => x[1]);
             if(fotos.length) h += `<div class="sec"><h4>Fotos del pedido</h4><div class="mini">${fotos.map(([t, n]) => `<div class="foto" data-media="${bjEsc(n)}" data-full="${bjEsc(n)}" onclick="bjVerGrande(this)" style="height:62px;font-size:.66rem">${t}</div>`).join('')}</div></div>`;
             if(ped.manual) h += `<div class="sec"><p style="margin:0;font-size:.8rem;color:#54656f">Pedido creado por ${bjEsc(ped.creadoPor || 'un asesor')} desde la Bandeja.${ped.fotos.comprobante ? '' : ' Sin comprobante: confirma el pago antes de aprobar.'}</p></div>`;
@@ -6832,7 +6832,7 @@
           if(!bjDatos){ try { bjDatos = await bjApi(`/api/conversaciones/${bjSel}/datos`); } catch(e){} }
           const esNum = /^\d+$/.test(String(c.phone));
           bjCP = { paso: 'form', nombre: bjNombreChat(c), cel: '', pedeCel: !esNum, imgs: bjImagenesCliente(), caso: (bjDatos && bjDatos.lead && bjDatos.lead.motivo) || '',
-            items: [{ forma: 'rectangular', talla: '', cantidad: 1, foto: null }], caja: 'estandar', bogota: '', acordado: '', comp: null, calc: null };
+            items: [{ forma: 'rectangular', talla: '', cantidad: 1, foto: null }], caja: 'estandar', bogota: '', envio: '', acordado: '', anticipo: '', comp: null, calc: null };
           bjCPPintar();
         }
         function bjCPCerrar(){ bjCP = null; bjCerrarModal(); }
@@ -6872,11 +6872,13 @@
             <div class="cplb" style="margin-top:10px">Rompecabezas</div>${filas}
             <button class="bt g" onclick="bjCPAgregar()">+ Otro tamaño o forma</button>
             <div class="cprow" style="margin-top:10px"><div style="flex:1 1 150px"><div class="cplb">Caja</div><select onchange="bjCP.caja=this.value;bjCPCalc()">${bjCatPed.cajas.map(c => `<option value="${c.key}" ${c.key === k.caja ? 'selected' : ''}>${bjEsc(c.label)}${c.precio ? ' · +' + bjCopTxt(c.precio) + ' c/u' : ''}</option>`).join('')}</select></div>
-              <div style="flex:1 1 150px"><div class="cplb">Entrega</div><select onchange="bjCP.bogota=this.value"><option value="">Elige…</option><option value="si" ${k.bogota === 'si' ? 'selected' : ''}>En Bogotá</option><option value="no" ${k.bogota === 'no' ? 'selected' : ''}>Fuera de Bogotá (transportadora)</option></select></div></div>
+              <div style="flex:1 1 150px"><div class="cplb">Entrega</div><select onchange="bjCPEntrega(this.value)"><option value="">Elige…</option><option value="si" ${k.bogota === 'si' ? 'selected' : ''}>En Bogotá</option><option value="no" ${k.bogota === 'no' ? 'selected' : ''}>Fuera de Bogotá (transportadora)</option><option value="recoge" ${k.bogota === 'recoge' ? 'selected' : ''}>Recoge en la fábrica</option></select></div>
+              <div style="flex:1 1 110px"><div class="cplb">Envío (puedes cambiarlo)</div><input type="text" inputmode="numeric" id="cpenv" value="${bjEsc(k.envio)}" oninput="bjCP.envio=this.value.replace(/\\D/g,'');bjCPTot()" placeholder="0"></div></div>
             <div class="cplb" style="margin-top:10px">Comprobante de pago (si ya lo enviaron; toca para elegirlo)</div>
             <div class="cpfs">${k.imgs.length ? k.imgs.map((im, j) => bjCPMini(k.comp === j, im, `bjCPComp(${j})`)).join('') : '<span class="sub">No hay imágenes del cliente.</span>'}</div>
             <div id="cptot" class="cptot">Calculando…</div>
-            <div class="cplb">Total acordado (solo si es distinto al calculado)</div><input type="text" inputmode="numeric" value="${bjEsc(k.acordado)}" oninput="bjCP.acordado=this.value.replace(/\\D/g,'')" placeholder="Déjalo vacío para usar el calculado">
+            <div class="cprow"><div style="flex:1 1 170px"><div class="cplb">Total del rompecabezas acordado (solo si es distinto)</div><input type="text" inputmode="numeric" value="${bjEsc(k.acordado)}" oninput="bjCP.acordado=this.value.replace(/\\D/g,'');bjCPTot()" placeholder="Vacío = el calculado"></div>
+              <div style="flex:1 1 170px"><div class="cplb">Anticipo que pagó el cliente</div><input type="text" inputmode="numeric" id="cpant" value="${bjEsc(k.anticipo)}" oninput="bjCP.anticipo=this.value.replace(/\\D/g,'');bjCPTot()" placeholder="Vacío = 50 %"></div></div>
             <div class="acciones"><button class="bt g" onclick="bjCPCerrar()">Cancelar</button><button class="bt v" onclick="bjCPRevisar()">Revisar pedido →</button></div>`;
         }
         function bjCPCambia(i, campo, v){
@@ -6884,6 +6886,22 @@
           if(campo === 'forma'){ it.forma = v; it.talla = ''; it.foto = it.foto; bjCPPintar(); return; }
           if(campo === 'talla'){ it.talla = v; bjCPCalc(); return; }
           if(campo === 'cantidad'){ it.cantidad = Math.max(1, Math.min(500, parseInt(v, 10) || 1)); bjCPCalc(); }
+        }
+        // Envío sugerido según la entrega (Bogotá 15.000, resto de Colombia 17.000, recoge 0); el asesor lo puede cambiar.
+        function bjCPEntrega(v){
+          const k = bjCP; k.bogota = v; k.envio = v === 'si' ? '15000' : v === 'no' ? '17000' : v === 'recoge' ? '0' : '';
+          if(bjQ('cpenv')) bjQ('cpenv').value = k.envio; bjCPTot();
+        }
+        function bjCPValores(){
+          const k = bjCP, r = k.calc; if(!r) return null;
+          const prod = Number(k.acordado) > 0 ? Number(k.acordado) : r.total, envio = Number(k.envio) || 0;
+          const ant = Number(k.anticipo) > 0 ? Number(k.anticipo) : Math.round(prod / 2);
+          return { prod, envio, conEnvio: prod + envio, ant, saldo: prod + envio - ant, calculado: r.total, acordadoDistinto: prod !== r.total };
+        }
+        function bjCPTot(){
+          const el = bjQ('cptot'), v = bjCPValores(); if(!el || !v) return;
+          el.innerHTML = `${bjCP.calc.unidades} unidad(es) · rompecabezas <b>${bjCopTxt(v.prod)}</b>${v.acordadoDistinto ? ' <span style="color:#b45309">(acordado; el catálogo daba ' + bjCopTxt(v.calculado) + ')</span>' : ''} + envío ${bjCopTxt(v.envio)} = <b>${bjCopTxt(v.conEnvio)}</b><br>Anticipo ${bjCopTxt(v.ant)} · saldo ${bjCopTxt(v.saldo)}`;
+          const ph = bjQ('cpant'); if(ph) ph.placeholder = 'Vacío = 50 % (' + bjCopTxt(Math.round(v.prod / 2)) + ')';
         }
         function bjCPAgregar(){ const u = bjCP.items[bjCP.items.length - 1]; bjCP.items.push({ forma: u.forma, talla: '', cantidad: 1, foto: u.foto }); bjCPPintar(); }
         function bjCPQuitar(i){ bjCP.items.splice(i, 1); bjCPPintar(); }
@@ -6901,7 +6919,7 @@
             if(k.items.some(it => it.talla === '')){ k.calc = null; el.textContent = 'Elige el tamaño de cada rompecabezas para ver el total.'; return; }
             try {
               const r = await bjApi('/api/pedido-manual/calcular', {method:'POST', body: JSON.stringify(bjCPCuerpo())});
-              k.calc = r; if(bjQ('cptot')) bjQ('cptot').innerHTML = `${r.unidades} unidad(es) · <b>Total calculado ${bjCopTxt(r.total)}</b> · anticipo 50 %: ${bjCopTxt(r.anticipo)}`;
+              k.calc = r; bjCPTot();
             } catch(e){ k.calc = null; if(bjQ('cptot')) bjQ('cptot').textContent = e.message; }
           }, 250);
         }
@@ -6911,10 +6929,12 @@
           if(k.items.some(it => it.talla === '')){ tacticalAviso('Elige el tamaño de cada rompecabezas'); return; }
           if(!k.bogota){ tacticalAviso('Elige si la entrega es en Bogotá o fuera de Bogotá (define la fecha de entrega)'); return; }
           if(!k.calc){ tacticalAviso('Todavía no se pudo calcular el total: revisa los datos'); return; }
+          if(k.envio === ''){ tacticalAviso('Escribe el valor del envío (0 si no se cobra)'); return; }
+          const v = bjCPValores(); if(v.ant > v.conEnvio){ tacticalAviso('El anticipo no puede ser mayor que el total con envío'); return; }
           k.paso = 'resumen'; bjCPPintar();
         }
         function bjCPResumenHtml(){
-          const k = bjCP, cat = bjCatPed, r = k.calc, total = Number(k.acordado) > 0 ? Number(k.acordado) : r.total;
+          const k = bjCP, cat = bjCatPed, v = bjCPValores();
           const caja = cat.cajas.find(c => c.key === k.caja);
           const lineas = k.items.map(it => {
             const f = cat.formas.find(x => x.key === it.forma), t = f.tallas.find(x => String(x.idx) === String(it.talla));
@@ -6926,17 +6946,20 @@
             ${k.cel.trim() ? `<div class="fila-m"><span>Celular</span><b style="margin-left:auto">${bjEsc(k.cel)}</b></div>` : ''}
             ${lineas}
             <div class="fila-m"><span>Caja</span><b style="margin-left:auto">${bjEsc(caja.label)}</b></div>
-            <div class="fila-m"><span>Entrega</span><b style="margin-left:auto">${k.bogota === 'si' ? 'En Bogotá' : 'Fuera de Bogotá (transportadora)'}</b></div>
-            <div class="fila-m"><span>Total${Number(k.acordado) > 0 && Number(k.acordado) !== r.total ? ' acordado' : ''}</span><b style="margin-left:auto">${bjCopTxt(total)}</b></div>
-            ${Number(k.acordado) > 0 && Number(k.acordado) !== r.total ? `<div class="sub" style="margin-top:4px;color:#b45309">El catálogo daba ${bjCopTxt(r.total)}; se registra el total acordado.</div>` : ''}
-            <div class="fila-m"><span>Anticipo 50 %</span><b style="margin-left:auto">${bjCopTxt(Math.round(total / 2))}</b></div>
+            <div class="fila-m"><span>Entrega</span><b style="margin-left:auto">${k.bogota === 'si' ? 'En Bogotá' : k.bogota === 'no' ? 'Fuera de Bogotá (transportadora)' : 'Recoge en la fábrica'}</b></div>
+            <div class="fila-m"><span>Rompecabezas${v.acordadoDistinto ? ' (total acordado)' : ''}</span><b style="margin-left:auto">${bjCopTxt(v.prod)}</b></div>
+            ${v.acordadoDistinto ? `<div class="sub" style="margin-top:4px;color:#b45309">El catálogo daba ${bjCopTxt(v.calculado)}; se registra el total acordado.</div>` : ''}
+            <div class="fila-m"><span>Envío</span><b style="margin-left:auto">${v.envio ? bjCopTxt(v.envio) : (k.bogota === 'recoge' ? 'Recoge (sin costo)' : 'Sin costo')}</b></div>
+            <div class="fila-m"><span>Total con envío</span><b style="margin-left:auto">${bjCopTxt(v.conEnvio)}</b></div>
+            <div class="fila-m"><span>Anticipo recibido${Number(k.anticipo) > 0 ? '' : ' (50 %)'}</span><b style="margin-left:auto">${bjCopTxt(v.ant)}</b></div>
+            <div class="fila-m"><span>Saldo pendiente</span><b style="margin-left:auto">${bjCopTxt(v.saldo)}</b></div>
             <div class="cplb" style="margin-top:8px">Comprobante de pago</div>
             <div class="cpfs">${k.comp !== null && k.imgs[k.comp] ? bjCPMini(true, k.imgs[k.comp], '') : '<span class="sub" style="color:#b45309">Sin comprobante: confirma tú el pago antes de aprobar a Kanban.</span>'}</div>
             <div class="acciones"><button class="bt g" onclick="bjCP.paso='form';bjCPPintar()">← Modificar</button><button class="bt g" onclick="bjCPEnviar(false)">Crear pedido</button><button class="bt v" onclick="bjCPEnviar(true)">✔ Crear y aprobar a Kanban</button></div>`;
         }
         async function bjCPEnviar(aprobar){
           const k = bjCP; if(!k || k.enviando) return; k.enviando = true;
-          const body = Object.assign(bjCPCuerpo(), { enBogota: k.bogota === 'si', totalAcordado: Number(k.acordado) > 0 ? Number(k.acordado) : undefined,
+          const body = Object.assign(bjCPCuerpo(), { enBogota: k.bogota !== 'no', recoge: k.bogota === 'recoge', envio: Number(k.envio) || 0, anticipo: Number(k.anticipo) > 0 ? Number(k.anticipo) : undefined, totalAcordado: Number(k.acordado) > 0 ? Number(k.acordado) : undefined,
             comprobanteRuta: (k.comp !== null && k.imgs[k.comp]) ? k.imgs[k.comp].ruta : undefined, por: bjNombreUsuario() });
           let r;
           try { r = await bjApi(`/api/conversaciones/${bjSel}/crear-pedido`, {method:'POST', body: JSON.stringify(body)}); }
