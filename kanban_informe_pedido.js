@@ -50,7 +50,11 @@ async function kirFotosAprobadas(f){
     }
     if(img){ img.cap = x.fichas ? `${x.fichas} fichas${x.medida ? ' · ' + String(x.medida).replace('x', ' × ') + ' cm' : ''}` : ''; out.push(img); }
   }
-  if(!out.length) for(const l of (f.lineas || [])){ if(l.fotoUrl){ const img = await kirImagenDeUrl(l.fotoUrl); if(img) out.push(img); } }
+  // Sin fotos del bot (borradas a los 30 días o pedido hecho a mano): se usan las miniaturas de la ficha y sus "Imágenes de referencia".
+  if(!out.length){
+    const urls = [...new Set([...(f.lineas || []).map(l => l.fotoUrl), ...(f.fotos || []).map(p => p && p.url)].filter(Boolean))];
+    for(const u of urls){ const img = await kirImagenDeUrl(u); if(img) out.push(img); }
+  }
   return out;
 }
 
@@ -149,7 +153,7 @@ async function kanbanRegistroPedidoPdf(fichaId, btn){
       ['Ciudad', ciudad + (ok && bot.recogeEnFabrica ? ' (recoge en fábrica)' : '')],
     ];
     const extras = [];
-    if(ok && bot.caja) extras.push(['Caja', String(bot.caja)]);
+    if(ok && bot.caja){ const cj = String(bot.caja).replace(/^estandar$/i, 'estándar'); extras.push(['Caja', cj.charAt(0).toUpperCase() + cj.slice(1)]); }
     if(ok && bot.express) extras.push(['Express', `Sí (${bot.cantidadExpress || 1} unidad(es))`]);
     if(ok && bot.iman) extras.push(['Con imán', `Sí (${bot.cantidadIman || 1} unidad(es))`]);
     if(ok && bot.frase) extras.push(['Frase', `«${bot.frase}»${bot.tipografia ? ' (tipografía ' + bot.tipografia + ')' : ''}`]);
