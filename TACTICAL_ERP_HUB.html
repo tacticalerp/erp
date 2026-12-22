@@ -2817,6 +2817,7 @@
     <script src="troqueles_tactical.js?v=20261114a"></script>
     <script src="precios_promocionales.js?v=20260919a"></script>
     <script src="kanban_op_partes.js?v=20261212b"></script>
+    <script src="kanban_informe_pedido.js?v=20261222a"></script>
     <script>
         // NAVEGACIÓN SPA DEL HUB
         // Conde 2026-08-20: antes estas 4 vistas se protegían con 2 contraseñas fijas escritas en
@@ -7698,7 +7699,10 @@
               <div style="font-size:0.68rem; text-transform:uppercase; letter-spacing:0.03em; color:#64748b; font-weight:bold; margin-bottom:3px;">Solo administradores</div>
               <div>📞 ${botwaEsc(c.celular || 'Sin celular')}</div>
               <div style="margin-top:2px;">📍 ${c.direccion ? botwaEsc(c.direccion) : '<i style="color:#b45309;">Sin dirección todavía</i>'}</div>
-              <button class="btn-action kb-mini" style="margin-top:5px;" onclick="event.stopPropagation(); kanbanEditarContacto('${f.id}')">${c.direccion ? 'Editar dirección' : 'Escribir dirección'}</button></div>`;
+              <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:5px;">
+                <button class="btn-action kb-mini" onclick="event.stopPropagation(); kanbanEditarContacto('${f.id}')">${c.direccion ? 'Editar dirección' : 'Escribir dirección'}</button>
+                <button class="btn-action kb-mini" title="PDF de 21 x 14 cm para imprimir y archivar: foto aprobada, comprobante, datos del cliente, abono y saldo" onclick="event.stopPropagation(); kanbanRegistroPedidoPdf('${f.id}', this)">📄 Registro del pedido (PDF)</button>
+              </div></div>`;
           }
           return h;
         }
