@@ -2817,7 +2817,7 @@
     <script src="troqueles_tactical.js?v=20261114a"></script>
     <script src="precios_promocionales.js?v=20260919a"></script>
     <script src="kanban_op_partes.js?v=20261212b"></script>
-    <script src="kanban_informe_pedido.js?v=20261222b"></script>
+    <script src="kanban_informe_pedido.js?v=20261222c"></script>
     <script>
         // NAVEGACIÓN SPA DEL HUB
         // Conde 2026-08-20: antes estas 4 vistas se protegían con 2 contraseñas fijas escritas en
@@ -6864,7 +6864,7 @@
                 <select onchange="bjCPCambia(${i},'talla',this.value)"><option value="">Elige el tamaño…</option>${forma.tallas.map(t => `<option value="${t.idx}" ${String(t.idx) === String(it.talla) ? 'selected' : ''}>${t.fichas} fichas · ${t.medida} cm · ${bjCopTxt(t.precio)}${t.nota ? ' · ' + bjEsc(t.nota) : ''}</option>`).join('')}</select>
                 <input type="number" min="1" max="500" value="${it.cantidad}" oninput="bjCPCambia(${i},'cantidad',this.value)" title="Cantidad" class="cpq">
                 ${k.items.length > 1 ? `<span class="x" onclick="bjCPQuitar(${i})" title="Quitar">✕</span>` : ''}</div>
-              <div class="cplb">${k.imgs.length ? 'Foto de este rompecabezas (toca para elegirla)' : 'No hay fotos del cliente en este chat: se usará la última foto que haya enviado, si existe.'}</div>
+              <div class="cplb">${k.imgs.length ? '<b>Foto de este rompecabezas</b> (la que se imprime; toca para elegirla, NO el pago)' : 'No hay fotos del cliente en este chat: se usará la última foto que haya enviado, si existe.'}</div>
               <div class="cpfs">${k.imgs.map((im, j) => bjCPMini(it.foto === j, im, `bjCPFoto(${i},${j})`)).join('')}</div></div>`;
           }).join('');
           return `<h3>${k.editId ? 'Editar pedido' : 'Crear pedido'}</h3>
@@ -6929,6 +6929,9 @@
           const k = bjCP;
           if(!k.nombre.trim()){ tacticalAviso('Escribe el nombre del cliente'); return; }
           if(k.items.some(it => it.talla === '')){ tacticalAviso('Elige el tamaño de cada rompecabezas'); return; }
+          // Conde 2026-12-22: sin foto elegida se tomaba la última imagen del cliente, que suele ser el pago (pasó con David Cetina).
+          if(k.imgs.length && k.items.some(it => (it.foto === null || it.foto === undefined) && !it.fotoPrev)){ tacticalAviso('Toca la foto de cada rompecabezas (la que se va a imprimir). Si no la eliges, el sistema tomaría la última imagen del chat, que puede ser el pago.'); return; }
+          if(k.comp !== null && k.items.some(it => it.foto === k.comp)){ tacticalAviso('Elegiste la misma imagen como foto del rompecabezas y como comprobante de pago: corrige una de las dos.'); return; }
           if(!k.bogota){ tacticalAviso('Elige si la entrega es en Bogotá o fuera de Bogotá (define la fecha de entrega)'); return; }
           if(!k.calc){ tacticalAviso('Todavía no se pudo calcular el total: revisa los datos'); return; }
           if(k.envio === ''){ tacticalAviso('Escribe el valor del envío (0 si no se cobra)'); return; }
@@ -7029,7 +7032,21 @@
               if(cambiada) cambios.ruta_original = k.imgs[k.items[i].foto].ruta;
               const { error } = await tacticalSupabase.from('kanban_bot_fotos').update(cambios).eq('id', filas[i].id);
               if(!error) Object.assign(filas[i], cambios);
+              // Conde 2026-12-22: si se cambió la foto, la miniatura de la ficha también (antes quedaba la vieja, p. ej. el pago).
+              if(cambiada && f.lineas[i]){
+                try{
+                  const ruta = k.imgs[k.items[i].foto].ruta;
+                  const { data: reg } = await tacticalSupabase.from('bot_fotos').select('ruta_mini').eq('ruta', ruta).limit(1);
+                  const { data: firmada } = await tacticalSupabase.storage.from('bot-rompecabezas-media').createSignedUrl((reg && reg[0] && reg[0].ruta_mini) || ruta, 300);
+                  if(firmada && firmada.signedUrl){
+                    const blob = await (await fetch(firmada.signedUrl)).blob();
+                    f.lineas[i].fotoUrl = await tacticalSubirFoto(await botwaBlobADataUrl(blob), `kanban/${f.id}/bot_${i}_${Date.now()}.jpg`);
+                    f._miniCambiada = true;
+                  }
+                }catch(e){ console.warn('miniatura (editar)', e); }
+              }
             }
+            if(f._miniCambiada){ delete f._miniCambiada; await tacticalSyncFichaKanban(f); }
           }catch(e){ console.warn('kanban_bot_fotos (editar)', e); }
           const cli = db_clientes.find(c => c.id === f.idCli);
           if(cli && nuevoTotal !== k.totalAntes){ cli.ltv = (cli.ltv || 0) + (nuevoTotal - k.totalAntes); tacticalSyncClientes(db_clientes); }
@@ -7641,8 +7658,10 @@
             if(filas.some(x => !x.original)){
               const cel = String(p.cel||'').replace(/\D/g,'');
               if(cel){
-                const { data } = await tacticalSupabase.from('bot_fotos').select('ruta').eq('tipo','original').eq('celular', cel).order('creado',{ascending:false}).limit(1);
-                if(data && data[0]) filas.forEach(x => { if(!x.original) x.original = data[0].ruta; });
+                const comp = String(p.comprobantePath || '').split(/[\\/]/).pop();
+                const { data } = await tacticalSupabase.from('bot_fotos').select('ruta').eq('tipo','original').eq('celular', cel).order('creado',{ascending:false}).limit(6);
+                const ult = (data || []).find(r => !comp || String(r.ruta).split('/').pop() !== comp);
+                if(ult) filas.forEach(x => { if(!x.original) x.original = ult.ruta; });
               }
             }
             const rutas = [...new Set(filas.flatMap(x => [x.original, x.preview]).filter(Boolean))];

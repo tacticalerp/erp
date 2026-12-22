@@ -38,13 +38,13 @@ async function kirImagenDeUrl(url, headers){
 }
 
 // Fotos aprobadas: la vista previa de cada rompecabezas (si no hay, la foto original; si no, la miniatura de la ficha).
-async function kirFotosAprobadas(f){
+async function kirFotosAprobadas(f, comprobante){
   const filas = (typeof db_kanban_bot_fotos !== 'undefined' ? db_kanban_bot_fotos : []).filter(x => x.ficha_id === f.id).sort((a, b) => (a.orden || 0) - (b.orden || 0));
   const out = [];
   for(const x of filas){
     let img = null;
     for(const ruta of [x.ruta_preview, x.ruta_original]){
-      if(img || !ruta) continue;
+      if(img || !ruta || (comprobante && String(ruta).split('/').pop() === comprobante)) continue;   // nunca el pago como foto aprobada
       const { data } = await tacticalSupabase.storage.from('bot-rompecabezas-media').createSignedUrl(ruta, 300);
       if(data && data.signedUrl) img = await kirImagenDeUrl(data.signedUrl);
     }
@@ -93,7 +93,8 @@ async function kanbanRegistroPedidoPdf(fichaId, btn){
   if(btn){ btn.disabled = true; btn.textContent = 'Armando PDF…'; }
   try{
     await opiCargarJsPDF();
-    const [bot, fotos, logo] = await Promise.all([kirDatosBot(f), kirFotosAprobadas(f), opiLogo()]);
+    const [bot, logo] = await Promise.all([kirDatosBot(f), opiLogo()]);
+    const fotos = await kirFotosAprobadas(f, !bot.error && bot.comprobante);
     const ok = !bot.error;
     const c = (typeof db_kanban_contacto !== 'undefined' && db_kanban_contacto[f.id]) || {};
 
