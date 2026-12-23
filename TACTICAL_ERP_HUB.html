@@ -6273,6 +6273,7 @@
   .caja input[type=text], .caja select, .caja textarea{border:1px solid #cbd5e0; border-radius:6px; padding:6px 8px; font:inherit; font-size:.88rem; width:100%}
   .caja .acciones{display:flex; gap:8px; justify-content:flex-end; margin-top:12px; flex-wrap:wrap}
   .caja .x{margin-left:auto; color:#c53030; cursor:pointer; font-weight:700; padding:0 6px}
+  .blq{border-top:1px solid var(--wa-line); padding:10px 0} .blq .cita{background:#f0f2f5; border-radius:8px; padding:8px; font-size:.82rem; margin-bottom:7px} .bt[disabled]{opacity:.45; cursor:default}
   .caja.ancha{width:min(580px,94%)}
   .cpit{border:1px solid var(--wa-line); border-radius:8px; padding:8px; margin-bottom:8px}
   .cprow{display:flex; gap:6px; align-items:center; flex-wrap:wrap} .cprow select{flex:1 1 150px; width:auto}
@@ -6435,7 +6436,7 @@
             bjActualizarPalomitas();
             const c = bjChats.find(x => x.phone === bjSel);
             if(c){
-              if((c.estado + (c.asignadoA || '')) !== bjEstadoRender) bjPintarChat(); else bjActualizarBanda(c);
+              if((c.estado + (c.asignadoA || '') + (c.bloqueado ? 'B' : '')) !== bjEstadoRender) bjPintarChat(); else bjActualizarBanda(c);
             }
           }
         }
@@ -6446,14 +6447,14 @@
         }
         function bjPintar(){ bjPintarChips(); bjPintarLista(); }
         function bjPintarChips(){
-          const defs = [['todas','Todos'],['noleidos','No leídos'],['vencer','Por vencer'],['asesor','Necesitan asesor'],['pago','Pagos'],['conasesor','Con asesor'],['bot','Bot'],['posiblebot','Posibles bots'],['archivados','Archivados']];
-          const vivos = bjChats.filter(c => !c.archivado);
-          const cuenta = k => k === 'archivados' ? bjChats.filter(c => c.archivado).length : k === 'vencer' ? vivos.filter(c => bjRest(c) > 0 && bjRest(c) < 3 * 3600e3).length
+          const defs = [['todas','Todos'],['noleidos','No leídos'],['vencer','Por vencer'],['asesor','Necesitan asesor'],['pago','Pagos'],['conasesor','Con asesor'],['bot','Bot'],['posiblebot','Posibles bots'],['archivados','Archivados']].concat(bjEsAdmin() ? [['bloqueados','Bloqueados']] : []);
+          const vivos = bjChats.filter(c => !c.archivado && !c.bloqueado);
+          const cuenta = k => k === 'bloqueados' ? bjChats.filter(c => c.bloqueado).length : k === 'archivados' ? bjChats.filter(c => c.archivado && !c.bloqueado).length : k === 'vencer' ? vivos.filter(c => bjRest(c) > 0 && bjRest(c) < 3 * 3600e3).length
             : k === 'noleidos' ? vivos.filter(c => c.noleidos).length : vivos.filter(c => c.estado === k).length;
           bjQ('chips').innerHTML = defs.map(([k, t]) => {
             const n = k === 'todas' ? 0 : cuenta(k);
             const b = n && ['noleidos','asesor','pago','vencer'].includes(k) ? `<i class="${k === 'noleidos' ? '' : 'r'}">${n}</i>` : '';
-            const gris = k === 'archivados' && n ? ` <small style="opacity:.7">${n}</small>` : '';
+            const gris = (k === 'archivados' || k === 'bloqueados') && n ? ` <small style="opacity:.7">${n}</small>` : '';
             return `<span class="chip ${bjFiltro === k ? 'on' : ''}" onclick="bjFiltro='${k}';bjPintar()">${t}${b}${gris}</span>`;
           }).join('') + `<span class="chip ${(bjF.prod || bjF.tam || bjF.tipo || bjF.etq) ? 'on' : ''}" onclick="bjFabierto=!bjFabierto;bjPintar()">Filtros ▾</span>`;
           const fp = bjQ('fpanel'); fp.classList.toggle('on', bjFabierto);
@@ -6476,7 +6477,7 @@
             if(q && !(`${c.nombre || ''} ${c.perfilNombre || ''} ${c.usuario || ''} ${c.tel || ''} ${c.phone}`.toLowerCase().includes(q))) return false;
             return true;
           };
-          const lista = bjChats.filter(c => okF(c) && (bjFiltro === 'archivados' ? c.archivado : (!c.archivado || q) && (bjFiltro === 'todas' || (bjFiltro === 'noleidos' ? c.noleidos : bjFiltro === 'vencer' ? (bjRest(c) > 0 && bjRest(c) < 3 * 3600e3) : c.estado === bjFiltro))));
+          const lista = bjChats.filter(c => okF(c) && (bjFiltro === 'bloqueados' ? !!c.bloqueado && bjEsAdmin() : !c.bloqueado) && (bjFiltro === 'bloqueados' ? true : bjFiltro === 'archivados' ? c.archivado : (!c.archivado || q) && (bjFiltro === 'todas' || (bjFiltro === 'noleidos' ? c.noleidos : bjFiltro === 'vencer' ? (bjRest(c) > 0 && bjRest(c) < 3 * 3600e3) : c.estado === bjFiltro))));
           cont.innerHTML = lista.map(c => {
             const r = bjFmtRest(c), clk = r.cls === 'ok' ? 'ck' : r.cls;
             const pref = c.ultimoBy && c.ultimoBy !== 'cliente' ? (c.leidoTs && c.ultimoTs <= c.leidoTs ? '<span style="color:#0a8fe8;font-weight:800;letter-spacing:-2px">✓✓</span> ' : c.entregadoTs && c.ultimoTs <= c.entregadoTs ? '<span style="color:#667781;font-weight:800;letter-spacing:-2px">✓✓</span> ' : '<span style="color:#667781;font-weight:800">✓</span> ') : '';
@@ -6593,23 +6594,25 @@
           if(!c){ h.innerHTML = '<div class="vacio">Elige un chat de la lista</div>'; return; }
           const borrador = bjQ('txt') ? bjQ('txt').value : '';
           const tomado = c.estado === 'conasesor', r = bjFmtRest(c);
-          bjEstadoRender = c.estado + (c.asignadoA || '');
+          bjEstadoRender = c.estado + (c.asignadoA || '') + (c.bloqueado ? 'B' : '');
           const vencida = bjRest(c) <= 0;
           let entrada;
           // Celular: el encabezado oculta sus botones (poco espacio), así que "Devolver al bot" y "Resuelto" van en una fila propia sobre la caja de escribir.
-          const devM = tomado ? '<div class="devm"><button class="bt g" onclick="bjDevolver()">🤖 Devolver al bot</button><button class="bt g" onclick="bjResolver()">✓ Resuelto</button><button class="bt g" onclick="bjPerdido()">✗ Perdido</button><button class="bt v" onclick="bjCrearPedido()">+ Crear pedido</button>' + '</div>' : '';
-          if(vencida) entrada = `${tomado ? `<div class="opc-t" onclick="bjToggleOpc()"><span class="fl">${bjOpcAbierta ? '▾' : '▴'}</span><span class="lbl">Opciones del chat</span></div><div class="opc ${bjOpcAbierta ? '' : 'cerrada'}" id="opc">${devM}</div>` : ''}<div class="bloqueo"><span>⏱ Pasaron más de 24 h desde el último mensaje del cliente. WhatsApp solo permite enviarle una <b>plantilla aprobada</b>.</span>${tomado ? '<button class="bt v" onclick="bjAbrirPlantillas()">Enviar plantilla</button>' : '<button class="bt v" onclick="bjTomar()">Tomar este chat</button>'}</div>`;
+          const devM = tomado ? '<div class="devm"><button class="bt g" onclick="bjDevolver()">🤖 Devolver al bot</button><button class="bt g" onclick="bjResolver()">✓ Resuelto</button><button class="bt g" onclick="bjPerdido()">✗ Perdido</button><button class="bt v" onclick="bjCrearPedido()">+ Crear pedido</button><button class="bt g" onclick="bjBloquear()">🚫 Bloquear</button>' + '</div>' : '';
+          if(vencida) entrada = `${tomado ? `<div class="opc-t" onclick="bjToggleOpc()"><span class="fl">${bjOpcAbierta ? '▾' : '▴'}</span><span class="lbl">Opciones del chat</span></div><div class="opc ${bjOpcAbierta ? '' : 'cerrada'}" id="opc">${devM}</div>` : ''}<div class="bloqueo"><span>⏱ Pasaron más de 24 h desde el último mensaje del cliente. WhatsApp solo permite enviarle una <b>plantilla aprobada</b>.</span>${tomado ? '<button class="bt v" onclick="bjAbrirPlantillas()">Enviar plantilla</button>' : '<button class="bt v" onclick="bjTomar()">Tomar este chat</button><button class="bt g" onclick="bjBloquear()">🚫 Bloquear</button>'}</div>`;
           else if(tomado) entrada = `<div class="opc-t" onclick="bjToggleOpc()"><span class="fl">${bjOpcAbierta ? '▾' : '▴'}</span><span class="lbl">${bjModo === 'nota' ? '📝 Nota interna' : 'Opciones del chat'}</span><span class="ayuda-r" id="estado-env"></span></div><div class="opc ${bjOpcAbierta ? '' : 'cerrada'}" id="opc"><div class="herr"><button onclick="bjQ('arch').click()">${BJ_SVG.clip}<span>Adjuntar</span></button>${bjModo === 'nota' ? '' : '<button onclick="bjRapAbrir()">' + BJ_SVG.rayo + '<span>Respuestas</span></button><button onclick="bjQ(\'cam\').click()">' + BJ_SVG.cam + '<span>Cámara</span></button>'}</div>${devM}<div class="modo"><span class="${bjModo === 'resp' ? 'on' : ''}" onclick="bjModo='resp';bjPintarChat()">Responder al cliente</span><span class="n ${bjModo === 'nota' ? 'on' : ''}" onclick="bjModo='nota';bjPintarChat()">Nota interna</span><span class="ayuda-r" onclick="bjAbrirEditorRapidas()">✎ Respuestas rápidas</span></div></div>
             <div class="ent"><div class="rapidas" id="rap"></div><div class="emo" id="emo">${BJ_EMOJIS.map(e => `<span onmousedown="event.preventDefault()" onclick="bjEmojiPoner('${e}')">${e}</span>`).join('')}</div><div class="caja"><span class="ico" title="Emojis" onclick="bjEmojiAbrir()"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="9.2"/><path d="M8 14.2c1 1.6 2.4 2.4 4 2.4s3-.8 4-2.4"/><circle cx="9" cy="9.6" r=".9" fill="currentColor" stroke="none"/><circle cx="15" cy="9.6" r=".9" fill="currentColor" stroke="none"/></svg></span><textarea id="txt" rows="1" placeholder="${bjModo === 'nota' ? 'Nota interna (el cliente no la ve)' : 'Mensaje'}" oninput="bjRap();bjIconoEnv()" onkeydown="if(event.key==='Enter'&&!event.shiftKey&&window.innerWidth>900){event.preventDefault();bjEnvOMic();}"></textarea><span class="ico" title="Adjuntar" onclick="bjQ('arch').click()">${BJ_SVG.clip}</span>${bjModo === 'nota' ? '' : '<span class="ico" title="Respuestas rápidas" onclick="bjRapAbrir()">' + BJ_SVG.rayo + '</span>'}<input type="file" id="arch" style="display:none" accept="image/jpeg,image/png,image/webp,video/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt" onchange="bjArchivoElegido(this)">${bjModo === 'nota' ? '' : '<span class="ico" title="Cámara" onclick="bjQ(\'cam\').click()">' + BJ_SVG.cam + '</span><input type="file" id="cam" style="display:none" accept="image/*,video/*" capture="environment" onchange="bjArchivoElegido(this)">'}</div><div class="gbar"><span class="punto">●</span><span class="gt" id="gt">0:00</span><span class="gdes" id="gdes">‹ Desliza para cancelar</span></div><button class="env" id="envb" onclick="bjEnvOMic()" onpointerdown="bjMicDown(event)" onpointermove="bjMicMove(event)" onpointerup="bjMicUp(event)" onpointercancel="bjMicCancelar()" oncontextmenu="return false">${BJ_SVG.mic}</button></div>`;
-          else if(c.estado === 'posiblebot') entrada = `<div class="bloqueo"><span>🤖 <b>Posible bot o IA.</b> El bot dejó de contestar para no gastar tokens. Si en realidad es una persona, confírmalo y el bot vuelve a atenderla.</span><button class="bt v" onclick="bjNoEsBot()">No es un bot</button><button class="bt g" onclick="bjTomar()">Tomar este chat</button></div>`;
-          else entrada = `<div class="bloqueo"><span>${c.estado === 'bot' ? '🤖 El bot atiende este chat.' : '🔔 Este chat necesita a una persona.'} Para escribirle tú, toma el chat: el bot se pausa solo.</span>${c.estado === 'bot' ? '<button class="bt g" onclick="bjEsBot()" title="Si quien escribe es otro bot, una IA o una respuesta automática">🤖 Es un bot/IA</button>' : ''}<button class="bt v" onclick="bjTomar()">Tomar este chat</button></div>`;
+          else if(c.estado === 'posiblebot') entrada = `<div class="bloqueo"><span>🤖 <b>Posible bot o IA.</b> El bot dejó de contestar para no gastar tokens. Si en realidad es una persona, confírmalo y el bot vuelve a atenderla.</span><button class="bt v" onclick="bjNoEsBot()">No es un bot</button><button class="bt g" onclick="bjTomar()">Tomar este chat</button><button class="bt g" onclick="bjBloquear()">🚫 Bloquear</button></div>`;
+          else entrada = `<div class="bloqueo"><span>${c.estado === 'bot' ? '🤖 El bot atiende este chat.' : '🔔 Este chat necesita a una persona.'} Para escribirle tú, toma el chat: el bot se pausa solo.</span>${c.estado === 'bot' ? '<button class="bt g" onclick="bjEsBot()" title="Si quien escribe es otro bot, una IA o una respuesta automática">🤖 Es un bot/IA</button>' : ''}<button class="bt g" onclick="bjBloquear()">🚫 Bloquear</button><button class="bt v" onclick="bjTomar()">Tomar este chat</button></div>`;
+          if(c.bloqueado) entrada = `<div class="bloqueo"><span>🚫 <b>Cliente bloqueado</b> por ${bjEsc(c.bloqueado.por || 'un asesor')} (${bjTipoBloqueo[c.bloqueado.tipo] || ''}). Sus mensajes no llegan ni se guardan.</span>${bjEsAdmin() ? '<button class="bt v" onclick="bjDesbloquear()">Desbloquear</button>' : ''}</div>`;
           h.innerHTML = `
             <div class="ch"><span class="volver" onclick="bjCerrar()">${BJ_SVG.atras}</span><div class="av" style="background:${bjColor(c)}">${bjEsc(bjIni(c))}</div>
               <div class="info" onclick="bjTogglePanel()"><b>${bjEsc(bjNombreChat(c))}</b><small>${bjEsc(bjIdTexto(c))} · toca para ver datos del pedido</small></div>
-              <div class="acc">${tomado ? '<button class="bt g" onclick="bjDevolver()">Devolver al bot</button><button class="bt g" onclick="bjResolver()">✓ Resuelto</button>' : ''}${c.archivado ? `<button class="bt g" onclick="bjDesarchivar('${c.phone}')">↩ Sacar de archivados</button>` : `<button class="bt g" onclick="bjPerdido('${c.phone}')">✗ Perdido</button>`}<button class="bt g" onclick="bjAbrirEtiquetas()">🏷 Etiquetas</button><button class="bt v" onclick="bjCrearPedido()" title="Armar el pedido con lo que acordaste con el cliente">+ Crear pedido</button><button class="bt g" onclick="bjTogglePanel()">Pedido / lead</button>${bjEsAdmin() ? '<button class="bt g" onclick="bjReiniciarMemoria()" title="Borra lo que el bot recuerda de este cliente (solo para pruebas). El chat visible no se borra.">↺ Reiniciar bot</button>' : ''}</div></div>
+              <div class="acc">${tomado ? '<button class="bt g" onclick="bjDevolver()">Devolver al bot</button><button class="bt g" onclick="bjResolver()">✓ Resuelto</button>' : ''}${c.archivado ? `<button class="bt g" onclick="bjDesarchivar('${c.phone}')">↩ Sacar de archivados</button>` : `<button class="bt g" onclick="bjPerdido('${c.phone}')">✗ Perdido</button>`}<button class="bt g" onclick="bjAbrirEtiquetas()">🏷 Etiquetas</button><button class="bt v" onclick="bjCrearPedido()" title="Armar el pedido con lo que acordaste con el cliente">+ Crear pedido</button><button class="bt g" onclick="bjTogglePanel()">Pedido / lead</button><button class="bt g" onclick="bjBloquear()" title="Groserías o amenazas: no podrá volver a escribir">🚫 Bloquear</button>${bjEsAdmin() ? '<button class="bt g" onclick="bjReiniciarMemoria()" title="Borra lo que el bot recuerda de este cliente (solo para pruebas). El chat visible no se borra.">↺ Reiniciar bot</button>' : ''}</div></div>
             <div class="banda-t" onclick="bjToggleBanda()"><span class="fl" id="banda-f">${bjBandaAbierta ? '▾' : '▸'}</span><span id="banda-r"></span></div>
             <div class="banda ${bjBandaAbierta ? '' : 'cerrada'}" id="banda"></div>
             <div class="msgs" id="msgs">${bjHtmlMensajes(c)}</div>${entrada}`;
+          if(c.bloqueado) h.querySelector('.ch .acc').innerHTML = '<button class="bt g" onclick="bjTogglePanel()">Pedido / lead</button>';
           if(bjQ('txt')) bjQ('txt').value = borrador;
           bjGrabPintar();   // si se estaba grabando una nota de voz, la barra de grabación sigue visible tras repintar el chat
           bjIconoEnv();
@@ -6810,6 +6813,7 @@
           bjAbrirModal(`<h3>${bjEsc(bjNombreChat(c))}</h3><div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">
             ${op(c.noleidos ? '✓ Marcar como leído' : '● Marcar como no leído', `bjAlternarNoLeido('${phone}')`)}
             ${c.archivado ? op('↩ Sacar de archivados', `bjDesarchivar('${phone}')`) : op('✗ Perdido: ya no compra (archivar)', `bjPerdido('${phone}')`)}
+            ${c.bloqueado ? (bjEsAdmin() ? op('✓ Desbloquear', `bjDesbloquear('${phone}')`) : '') : op('🚫 Bloquear (groserías o amenazas)', `bjBloquear('${phone}')`)}
             </div><div class="acciones"><button class="bt g" onclick="bjCerrarModal()">Cancelar</button></div>`);
         }
         async function bjResolver(){ if(confirm('¿Marcar este chat como resuelto? El bot vuelve a atenderlo y se cierran los casos pendientes de este cliente.') && await bjAccion('resolver')) await bjRecargarTodo(); }
@@ -7054,6 +7058,44 @@
           if(cli && nuevoTotal !== k.totalAntes){ cli.ltv = (cli.ltv || 0) + (nuevoTotal - k.totalAntes); tacticalSyncClientes(db_clientes); }
           if(typeof renderKanban === 'function'){ try { renderKanban(); } catch(_){} }
           tacticalAviso(`Ficha ${f.ot || ''} actualizada en el Kanban`);
+        }
+
+        // ---------- Bloquear chats abusivos (Conde 2026-12-23) ----------
+        // Cualquier comercial puede bloquear; solo un administrador desbloquea. De un bloqueado no llega ni se guarda nada.
+        let bjMsjBloqueo = null, bjBloqueando = false;
+        const bjTipoBloqueo = { sin: 'sin mensaje', cierre: 'con mensaje de cierre', devolucion: 'con aviso de devolución' };
+        async function bjBloquear(phone){
+          phone = phone || bjSel; const c = bjChats.find(x => x.phone === phone); if(!c) return;
+          if(!bjMsjBloqueo){ try { bjMsjBloqueo = await bjApi('/api/bloqueo/mensajes'); } catch(e){ tacticalAviso('No se pudo abrir el bloqueo: ' + e.message); return; } }
+          const abierta = bjRest(c) > 0, cita = t => bjEsc(t).replace(/\*/g, '').replace(/\n/g, '<br>');
+          bjAbrirModal(`<h3>🚫 Bloquear a ${bjEsc(bjNombreChat(c))}</h3><p class="sub">No podrá volver a escribirnos: sus mensajes no llegan ni se guardan. Solo un administrador puede desbloquearlo.</p>
+            <div class="blq"><button class="bt r" onclick="bjHacerBloqueo('${phone}','sin')">Bloquear sin mensaje</button></div>
+            <div class="blq"><div class="cita">${cita(bjMsjBloqueo.cierre)}</div><button class="bt g" ${abierta ? '' : 'disabled'} onclick="bjHacerBloqueo('${phone}','cierre')">Enviar este mensaje y bloquear</button></div>
+            <div class="blq"><div class="cita">${cita(bjMsjBloqueo.devolucion)}</div><button class="bt g" onclick="bjHacerBloqueo('${phone}','devolucion')">Hay dinero que devolver: avisar y bloquear</button></div>
+            ${abierta ? '' : '<p class="sub">Pasaron más de 24 h desde su último mensaje: ya no se le puede enviar texto. En la devolución solo se avisa al administrador por correo.</p>'}
+            <div class="acciones"><button class="bt g" onclick="bjCerrarModal()">Cancelar</button></div>`);
+        }
+        async function bjHacerBloqueo(phone, tipo){
+          if(bjBloqueando) return; bjBloqueando = true; bjCerrarModal(); tacticalAviso('Bloqueando…');
+          try {
+            const r = await bjApi(`/api/conversaciones/${phone}/bloquear`, {method:'POST', body: JSON.stringify({tipo, nombre: bjNombreUsuario()})});
+            const notas = [r.avisoEnvio, r.avisoMeta ? 'WhatsApp no aceptó el bloqueo, pero el bot descarta todo lo que escriba' : ''].filter(Boolean);
+            tacticalAviso('Chat bloqueado' + (notas.length ? ' · ' + notas.join(' · ') : '') + (tipo === 'devolucion' ? '. Se avisó por correo que hay que devolver el dinero.' : ''));
+            if(bjSel === phone) bjCerrar();
+            try { bjChats = await bjApi('/api/conversaciones'); } catch(e){}
+            bjPintar(); bjAvisar();
+          } catch(e){ tacticalAviso('No se pudo bloquear: ' + e.message); }
+          finally { bjBloqueando = false; }
+        }
+        async function bjDesbloquear(phone){
+          phone = phone || bjSel;
+          if(!bjEsAdmin()){ tacticalAviso('Solo un administrador puede desbloquear'); return; }
+          if(!confirm('¿Desbloquear este cliente? Podrá volver a escribir y el bot lo atenderá.')) return;
+          try { await bjApi(`/api/conversaciones/${phone}/desbloquear`, {method:'POST', body: JSON.stringify({nombre: bjNombreUsuario()})}); }
+          catch(e){ tacticalAviso('No se pudo desbloquear: ' + e.message); return; }
+          tacticalAviso('Cliente desbloqueado');
+          try { bjChats = await bjApi('/api/conversaciones'); } catch(e){}
+          bjPintar(); if(bjSel === phone) bjPintarChat();
         }
 
         function bjAbrirModal(html){ const m = bjQ('modal'); m.innerHTML = `<div class="caja">${html}</div>`; m.classList.add('on'); }
@@ -7487,7 +7529,7 @@
           } catch(_){}
         }
         function bjAvisar(){
-          const total = bjChats.reduce((n, c) => n + (c.estado === 'posiblebot' || (c.phone === bjSel && document.getElementById('view-bandeja').classList.contains('active-view')) ? 0 : (c.noleidos || 0)), 0);
+          const total = bjChats.reduce((n, c) => n + (c.bloqueado || c.estado === 'posiblebot' || (c.phone === bjSel && document.getElementById('view-bandeja').classList.contains('active-view')) ? 0 : (c.noleidos || 0)), 0);
           const badge = document.getElementById('bj-card-badge');
           if(badge){ badge.textContent = total; badge.style.display = total ? 'inline-block' : 'none'; }
           if(bjTituloOriginal === null) bjTituloOriginal = document.title.replace(/^\(\d+\)\s*/, '');
