@@ -1409,11 +1409,17 @@ async function tacticalGuardarRecomendacionesOverride(overrides, custom){
 // en varios puntos de las 9 herramientas mientras el usuario interactúa (no al cargar la
 // página), así que se precargan en window.tacticalPedidoBorradorCache /
 // window.tacticalComparacionBorradorCache al iniciar sesión y de ahí se leen instantáneo.
+// Conde 2026-12-23: si aplica IVA se guarda dentro de cada línea (la tabla no tiene columna para eso): antes, al pasar a otra
+// calculadora o recargar, se perdía y el PDF del pedido salía con IVA aunque el cliente no lo llevara.
 function tacticalPedidoBorradorADb(pd, usuarioId){
-  return { usuario_id: usuarioId, ot: pd.ot||null, id_cliente: pd.idCli||null, nombre_cli: pd.nombreCli||null, vendedor: pd.vendedor||null, lineas: pd.lineas||[] };
+  const lineas = (pd.lineas||[]).map(l => (l && l.aplicaIva === undefined && pd.aplicaIva !== undefined) ? Object.assign({}, l, { aplicaIva: pd.aplicaIva }) : l);
+  return { usuario_id: usuarioId, ot: pd.ot||null, id_cliente: pd.idCli||null, nombre_cli: pd.nombreCli||null, vendedor: pd.vendedor||null, lineas };
 }
 function tacticalPedidoBorradorDeDb(r){
-  return { ot: r.ot, idCli: r.id_cliente, nombreCli: r.nombre_cli, vendedor: r.vendedor, lineas: r.lineas||[], creado: r.created_at };
+  const lineas = r.lineas||[];
+  const conIva = lineas.filter(l => l && l.aplicaIva !== undefined);
+  return { ot: r.ot, idCli: r.id_cliente, nombreCli: r.nombre_cli, vendedor: r.vendedor, lineas, creado: r.created_at,
+    aplicaIva: conIva.length ? conIva.every(l => l.aplicaIva !== false) : undefined };
 }
 async function tacticalPedidoBorradorCargar(){
   const session = await tacticalSesionActual();
@@ -1427,8 +1433,22 @@ async function tacticalGuardarPedidoBorrador(pd){
   const session = await tacticalSesionActual();
   if(!session) return;
   const { error } = await tacticalSupabase.from('pedidos_borrador').upsert(tacticalPedidoBorradorADb(pd, session.user.id));
-  if(error){ console.error('Error guardando pedido borrador:', error); tacticalAvisoErrorGuardado('Error guardando pedido borrador'); }
+  if(error){ console.error('Error guardando pedido borrador:', error); tacticalAvisoErrorGuardado('Error guardando pedido borrador'); return false; }
+  return true;
 }
+/* Conde 2026-12-23 ("no me unificó en un solo archivo"): cada página recordaba el pedido de varios productos como estaba cuando se
+   abrió. Con dos calculadoras abiertas (otra pestaña, o una que se dejó abierta), la segunda creaba un pedido nuevo y REEMPLAZABA al
+   que ya tenía productos (hay un solo pedido en curso por usuario). Ahora, al volver a la pestaña se relee el pedido, y antes de
+   agregar o cerrar se trae siempre la versión guardada. */
+document.addEventListener('visibilitychange', async () => {
+  if(document.visibilityState !== 'visible' || typeof tacticalSupabase === 'undefined') return;
+  if(typeof refrescarBannerPedido !== 'function' && typeof cotRefrescarBannerPedido !== 'function') return;
+  try{
+    await tacticalPedidoBorradorCargar();
+    if(typeof refrescarBannerPedido === 'function') refrescarBannerPedido();
+    if(typeof cotRefrescarBannerPedido === 'function') cotRefrescarBannerPedido();
+  }catch(e){}
+});
 async function tacticalEliminarPedidoBorrador(){
   const session = await tacticalSesionActual();
   if(!session) return;

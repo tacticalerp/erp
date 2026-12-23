@@ -2809,7 +2809,7 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <!-- Conde 2026-09-16: "convertir esos informes en graficos" (Tendencia Histórica en Reportes) -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
-    <script src="tactical-supabase.js?v=20261214a"></script>
+    <script src="tactical-supabase.js?v=20261223a"></script>
     <script src="tactical-bot.js?v=20260904a"></script>
     <script src="precios_tactical.js?v=20261212b"></script>
     <script src="tactical-cotizacion-pdf.js?v=20261218c"></script>
@@ -12739,6 +12739,7 @@
           tacticalSyncClientes(db_clientes);
           cotRefrescarDatalistClientes();
 
+          await tacticalPedidoBorradorCargar();   // la versión guardada (otra pestaña pudo agregar productos)
           let pd = cotPedidoActivo();
           if(pd && pd.idCli !== cli.id){
             if(!confirm(`Ya hay un pedido en curso para "${pd.nombreCli}". ¿Cerrarlo y empezar uno nuevo para "${cli.empresa}"?`)) return;
@@ -12766,11 +12767,13 @@
             pd.lineas.push(nuevaLinea);
             mensajePedido = `Agregado al pedido ${pd.ot}. Ahora tiene ${pd.lineas.length} producto(s).`;
           }
-          window.tacticalPedidoBorradorCache = pd; tacticalGuardarPedidoBorrador(pd);
+          window.tacticalPedidoBorradorCache = pd;
+          if(!(await tacticalGuardarPedidoBorrador(pd))) return;
           cotRefrescarBannerPedido();
           tacticalAviso(mensajePedido);
         }
         async function cotCerrarPedido(){
+          await tacticalPedidoBorradorCargar();
           const pd = cotPedidoActivo();
           cotPedidoCancelarEdicionLinea();
           if(!pd || pd.lineas.length===0){ window.tacticalPedidoBorradorCache = null; tacticalEliminarPedidoBorrador(); cotRefrescarBannerPedido(); return; }
