@@ -6430,6 +6430,10 @@
           if(document.hidden) return;
           try { bjChats = await bjApi('/api/conversaciones'); bjError = ''; }
           catch(e){ bjError = e.message; }
+          if(!bjError && Date.now() - (window.bjEtqRecarga || 0) > 60e3 && bjChats.some(c => (c.etiquetas || []).some(id => !bjEtq.some(e => e.id === id)))){
+            window.bjEtqRecarga = Date.now();
+            try { const e = await bjApi('/api/etiquetas'); bjEtq = e.catalogo || bjEtq; } catch(_){}
+          }
           bjPintarLista(); bjPintarChips(); bjAvisar();
           if(bjSel && !bjError){
             await bjNuevosMensajes();
@@ -6478,6 +6482,9 @@
             return true;
           };
           const lista = bjChats.filter(c => okF(c) && (bjFiltro === 'bloqueados' ? !!c.bloqueado && bjEsAdmin() : !c.bloqueado) && (bjFiltro === 'bloqueados' ? true : bjFiltro === 'archivados' ? c.archivado : (!c.archivado || q) && (bjFiltro === 'todas' || (bjFiltro === 'noleidos' ? c.noleidos : bjFiltro === 'vencer' ? (bjRest(c) > 0 && bjRest(c) < 3 * 3600e3) : c.estado === bjFiltro))));
+          // Conde 2026-12-28: los chats con la etiqueta "Pagado" (la pone el bot al recibir el comprobante) salen primero.
+          const idPagado = (bjEtq.find(e => String(e.nombre).toLowerCase() === 'pagado') || {}).id;
+          if(idPagado) lista.sort((a, b) => ((b.etiquetas || []).includes(idPagado) ? 1 : 0) - ((a.etiquetas || []).includes(idPagado) ? 1 : 0));
           cont.innerHTML = lista.map(c => {
             const r = bjFmtRest(c), clk = r.cls === 'ok' ? 'ck' : r.cls;
             const pref = c.ultimoBy && c.ultimoBy !== 'cliente' ? (c.leidoTs && c.ultimoTs <= c.leidoTs ? '<span style="color:#0a8fe8;font-weight:800;letter-spacing:-2px">✓✓</span> ' : c.entregadoTs && c.ultimoTs <= c.entregadoTs ? '<span style="color:#667781;font-weight:800;letter-spacing:-2px">✓✓</span> ' : '<span style="color:#667781;font-weight:800">✓</span> ') : '';
@@ -6837,7 +6844,14 @@
         async function bjCrearPedido(){
           const c = bjChats.find(x => x.phone === bjSel); if(!c) return;
           if(!bjCatPed){ try { bjCatPed = await bjApi('/api/pedido-manual/catalogo'); } catch(e){ tacticalAviso('No se pudo cargar el catálogo del bot: ' + e.message); return; } }
-          if(!bjDatos){ try { bjDatos = await bjApi(`/api/conversaciones/${bjSel}/datos`); } catch(e){} }
+          try { bjDatos = await bjApi(`/api/conversaciones/${bjSel}/datos`); } catch(e){}
+          // Conde 2026-12-28: si el chat ya tiene un pedido sin aprobar, lo normal es aprobar ese (o editarlo), no crear otro.
+          const pv = bjDatos && bjDatos.pedido;
+          if(pv && !pv.aprobado){
+            const quien = pv.manual ? 'creado por ' + (pv.creadoPor || 'un asesor') : 'registrado por el bot';
+            const det = (pv.items || []).map(i => (i.cantidad || 1) + ' x ' + i.fichas + ' fichas ' + (i.medida || '') + ' cm').join(' + ');
+            if(!confirm(`Este chat YA TIENE un pedido SIN aprobar (${quien}):\n${det} · total $${Math.round(pv.total || 0).toLocaleString('es-CO')}\n\nSi es el mismo pedido, cancela y en los datos del cliente toca "✔ Aprobar a Kanban" (o "✎ Editar pedido" si hay que corregir algo).\n\n¿Crear OTRO pedido de todas formas?`)) { if(!bjPanel) bjTogglePanel(); else bjRefrescarDatos(); return; }
+          }
           const esNum = /^\d+$/.test(String(c.phone));
           bjCP = { paso: 'form', nombre: bjNombreChat(c), cel: '', pedeCel: !esNum, imgs: bjImagenesCliente(), caso: (bjDatos && bjDatos.lead && bjDatos.lead.motivo) || '',
             items: [{ forma: 'rectangular', talla: '', cantidad: 1, foto: null }], caja: 'estandar', bogota: '', envio: '', acordado: '', anticipo: '', comp: null, calc: null };
@@ -6985,9 +6999,14 @@
           try { r = await bjApi(`/api/conversaciones/${bjSel}/crear-pedido`, {method:'POST', body: JSON.stringify(body)}); }
           catch(e){ k.enviando = false; tacticalAviso('No se pudo crear el pedido: ' + e.message); return; }
           bjCPCerrar();
-          tacticalAviso('Pedido creado' + (aprobar ? '. Ahora apruébalo a Kanban.' : '. Cuando verifiques el pago, apruébalo a Kanban desde "Pedido / lead".'));
+          if(!aprobar) tacticalAviso('⚠️ Pedido creado, pero TODAVÍA NO está en el Kanban.\n\nCuando verifiques el pago, toca "✔ Aprobar a Kanban" en los datos del cliente (a la derecha). No lo vuelvas a crear.');
           await bjTick();
-          if(aprobar) await bjAprobar(r.id);
+          if(aprobar){
+            const ok = await bjAprobar(r.id);
+            // Conde 2026-12-28: si se canceló alguna ventana el pedido queda creado SIN ficha: se dice claro para que no lo creen otra vez.
+            if(!ok) setTimeout(() => tacticalAviso('⚠️ El pedido quedó CREADO pero NO pasó al Kanban (no se terminó la aprobación).\n\nPara crear la ficha toca "✔ Aprobar a Kanban" en los datos del cliente (a la derecha). No lo vuelvas a crear.'), 300);
+            if(!ok && !bjPanel) bjTogglePanel();
+          }
           else { if(!bjPanel) bjTogglePanel(); else bjRefrescarDatos(); }
         }
 
@@ -7560,11 +7579,12 @@
         }
 
         async function bjAprobar(id){
-          if(typeof botwaCargarPedidos !== 'function'){ tacticalAviso('Abre la sección Bot WhatsApp una vez para activar la aprobación.'); return; }
+          if(typeof botwaCargarPedidos !== 'function'){ tacticalAviso('Abre la sección Bot WhatsApp una vez para activar la aprobación.'); return false; }
           await botwaCargarPedidos();
-          if(!botwaPedidos.find(x => x.id === id)){ tacticalAviso('Ese pedido ya no está pendiente de aprobación.'); return; }
-          await botwaAprobar(id);
+          if(!botwaPedidos.find(x => x.id === id)){ tacticalAviso('Ese pedido ya no está pendiente de aprobación.'); return false; }
+          const ok = await botwaAprobar(id);
           bjTick(); bjRefrescarDatos();
+          return ok;
         }
 
         // Interruptor general del bot (efecto inmediato, sin redesplegar). Conde 2026-10-17.
@@ -7790,20 +7810,25 @@
           if(error){ tacticalAviso('No se pudo guardar la dirección: ' + (error.message || error)); return; }
           db_kanban_contacto[fichaId] = fila; renderKanban();
         }
+        // Conde 2026-12-28: devuelve true solo si la ficha quedó creada (la Bandeja avisa si el pedido quedó creado SIN ficha).
         async function botwaAprobar(id){
+          try { return await botwaAprobarInterno(id); }
+          catch(e){ console.error('Error aprobando pedido del bot', e); tacticalAviso('⚠️ No se pudo terminar de aprobar el pedido: ' + (e && e.message || e) + '\n\nRevisa en el Kanban si la ficha quedó creada antes de volver a intentarlo.'); return false; }
+        }
+        async function botwaAprobarInterno(id){
           const p = botwaPedidos.find(x=>x.id===id);
-          if(!p) return;
+          if(!p) return false;
           const totalTxt = p.total!=null ? '$'+Math.round(p.total).toLocaleString('es-CO') : 'este pedido';
-          if(!confirm(`¿Confirmas que YA VERIFICASTE el pago de ${p.nombre} por ${totalTxt}?\n\nEsto crea el cliente en el CRM y la ficha de producción en el Kanban, con su OT, la foto, la fecha de entrega y el nombre del archivo para el montaje.`)) return;
+          if(!confirm(`¿Confirmas que YA VERIFICASTE el pago de ${p.nombre} por ${totalTxt}?\n\nEsto crea el cliente en el CRM y la ficha de producción en el Kanban, con su OT, la foto, la fecha de entrega y el nombre del archivo para el montaje.`)) return false;
           // Conde 2026-10-13: igual que en Montajes B2C, se pregunta si requiere diseño o solo impresión.
           const itemsBot = (p.items && p.items.length)
             ? p.items.map(it => ({ fichas: it.fichas, medida: it.medida, cantidad: it.cantidad }))
             : [{ fichas: p.fichas, medida: p.medida, cantidad: p.cantidad }];
           const decision = await tacticalPreguntarDisenoOImpresion(p.nombre, tacticalResumenItemsRompecabezas(itemsBot));
-          if(!decision) return;
+          if(!decision) return false;
 
           const celCRM = p.celContacto || (/^\d+$/.test(String(p.cel)) ? p.cel : '');
-          if(!celCRM && !confirm('Este pedido es de un cliente con nombre de usuario de WhatsApp y NO tiene número de celular de contacto. ¿Aprobarlo igual? (el cliente quedará en el CRM sin celular)')) return;
+          if(!celCRM && !confirm('Este pedido es de un cliente con nombre de usuario de WhatsApp y NO tiene número de celular de contacto. ¿Aprobarlo igual? (el cliente quedará en el CRM sin celular)')) return false;
           let cli = celCRM ? db_clientes.find(c => c.wp === celCRM) : null;
           if(!cli){
             cli = { id: crypto.randomUUID(), empresa: p.nombre, nombre: p.nombre, wp: celCRM, correo:'', clase:'nuevo', ltv:0, tipo:'personalizado', identificacion:'' };
@@ -7856,6 +7881,20 @@
           botwaPedidos = botwaPedidos.filter(x=>x.id!==id);
           renderBotwaLista();
           tacticalAviso(`Pedido aprobado a Kanban con la ${ot} (${decision === 'diseno' ? 'requiere diseño' : 'solo impresión'}). Se creó el cliente en el CRM, la tarea en Diseño y la ficha en el Kanban (columna ${decision === 'diseno' ? 'Cotización Aprobada' : 'Diseño'}).`);
+          await botwaCerrarRepetidos(p);
+          return true;
+        }
+        // Conde 2026-12-28: al aprobar, si el mismo cliente tiene otros pedidos SIN aprobar (ej. uno del bot y otro creado a mano,
+        // o el mismo creado dos veces) se pregunta si son repetidos; si sí, salen de pendientes (no se crean fichas dobles).
+        async function botwaCerrarRepetidos(p){
+          const tels = [p.cel, p.celContacto].filter(Boolean).map(String);
+          const otros = botwaPedidos.filter(x => x.id !== p.id && (x.tipo || 'pedido') === 'pedido' && tels.some(t => t === String(x.cel) || t === String(x.celContacto || '')));
+          if(!otros.length) return;
+          const lista = otros.map(x => '• ' + new Date(x.fecha).toLocaleDateString('es-CO') + ' — ' + (x.manual ? 'creado por ' + (x.creadoPor || 'un asesor') : 'del bot') + ' — $' + Math.round(x.total || 0).toLocaleString('es-CO')).join('\n');
+          if(!confirm(`${p.nombre} tiene ${otros.length} pedido(s) más SIN aprobar:\n\n${lista}\n\n¿Son repetidos de este mismo pedido? Si aceptas, se quitan de los pendientes (no se borra nada del chat).\n\nCancela si de verdad es OTRO pedido distinto del cliente.`)) return;
+          for(const x of otros) await botwaMarcarImportadoEnBot(x.id);
+          botwaPedidos = botwaPedidos.filter(x => !otros.includes(x));
+          renderBotwaLista();
         }
         function botwaMarcarContactado(id){
           const p = botwaPedidos.find(x=>x.id===id);
