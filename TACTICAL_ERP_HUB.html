@@ -7892,7 +7892,7 @@
           if(!otros.length) return;
           const lista = otros.map(x => '• ' + new Date(x.fecha).toLocaleDateString('es-CO') + ' — ' + (x.manual ? 'creado por ' + (x.creadoPor || 'un asesor') : 'del bot') + ' — $' + Math.round(x.total || 0).toLocaleString('es-CO')).join('\n');
           if(!confirm(`${p.nombre} tiene ${otros.length} pedido(s) más SIN aprobar:\n\n${lista}\n\n¿Son repetidos de este mismo pedido? Si aceptas, se quitan de los pendientes (no se borra nada del chat).\n\nCancela si de verdad es OTRO pedido distinto del cliente.`)) return;
-          for(const x of otros) await botwaMarcarImportadoEnBot(x.id);
+          for(const x of otros) await botwaMarcarImportadoEnBot(x.id, null, true);   // descartado: no cuenta como venta en el informe
           botwaPedidos = botwaPedidos.filter(x => !otros.includes(x));
           renderBotwaLista();
         }
@@ -7918,10 +7918,10 @@
           renderBotwaLista();
           tacticalAviso('Marcado como contactado. El cliente quedó guardado en el CRM para seguimiento, y el bot ya no le va a responder a ese número (lo reactivas desde "Clientes con el bot en pausa" cuando cierres el caso).');
         }
-        async function botwaMarcarImportadoEnBot(id, fichaId){
+        async function botwaMarcarImportadoEnBot(id, fichaId, descartado){
           const url = botwaUrlBase(), key = botwaKey();
           try{
-            await fetch(`${url}/api/pedidos-pendientes/${id}/marcar-importado`, { method:'POST', headers:{'x-api-key':key, 'content-type':'application/json'}, body: JSON.stringify({ fichaId: fichaId || undefined }) });
+            await fetch(`${url}/api/pedidos-pendientes/${id}/marcar-importado`, { method:'POST', headers:{'x-api-key':key, 'content-type':'application/json'}, body: JSON.stringify({ fichaId: fichaId || undefined, descartado: descartado === true || undefined }) });
           }catch(e){ console.error('No se pudo marcar como importado en el bot', e); }
         }
         // El bot deja de responderle por WhatsApp a este número hasta que alguien lo reactive a mano

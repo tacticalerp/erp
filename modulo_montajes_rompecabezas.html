@@ -278,8 +278,17 @@
     <h3 style="margin:18px 0 6px;">Por comercial</h3>
     <div style="overflow-x:auto;"><table class="searchtbl"><thead><tr><th>Comercial</th><th>Pedidos</th><th>Unidades</th><th>Ingresos</th></tr></thead><tbody id="reportPorComercial"></tbody></table></div>
 
-    <button class="btn primary" id="btnDescargarCSV" style="margin-top:18px;"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px; flex-shrink:0; margin-right:4px;"><polyline points="6 9 12 15 18 9"></polyline></svg>Descargar base de datos (CSV)</button>
-    <div class="note" style="margin-top:10px;">Incluye producto, fichas, cantidad, precio total con descuento aplicado, y datos del cliente de cada pedido aprobado — para análisis de marketing.</div>
+    <!-- Conde 2026-12-29: informe de ventas en Excel (solo administradores: trae celulares y precios). Reemplaza al CSV. -->
+    <div id="boxInformeVentas" style="display:none; margin-top:20px; padding:14px; border:1px solid #d7dee5; border-radius:8px; background:#f8fafc;">
+      <h3 style="margin:0 0 4px;">Informe de ventas de rompecabezas (Excel)</h3>
+      <div class="note" style="margin:0 0 10px;">Pedidos aprobados de este módulo y del bot de WhatsApp. Una fila por tamaño: cliente, celular, tamaño, fichas, cantidad, precio unitario y subtotal. El envío no se incluye.</div>
+      <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end;">
+        <label style="display:flex; flex-direction:column; font-size:0.85rem; gap:3px;">Desde<input type="date" id="infDesde"></label>
+        <label style="display:flex; flex-direction:column; font-size:0.85rem; gap:3px;">Hasta<input type="date" id="infHasta"></label>
+        <button class="btn primary" id="btnInformeExcel"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px; flex-shrink:0; margin-right:4px;"><polyline points="6 9 12 15 18 9"></polyline></svg>Descargar Excel</button>
+      </div>
+      <div class="note" id="infEstado" style="margin-top:8px;"></div>
+    </div>
   </div>
 </div>
 
@@ -1564,24 +1573,117 @@ function renderReporte(){
   `).join('') : `<tr><td colspan="4" style="text-align:center; color:var(--muted);">Sin ventas aprobadas aún.</td></tr>`;
 }
 
-document.getElementById('btnDescargarCSV').addEventListener('click', ()=>{
-  const db = dbVentas().filter(p=>p.estado==='aprobado');
-  const headers = ['fecha','fechaAprobado','nombre','cel','correo','linea','forma','fichas','medida','cantidad','precioUnitario','total'];
-  const rows = db.map(p => {
-    const items = pedidoItems(p);
-    const resumen = { ...p, ...items[0], cantidad: p.cantidad, total: p.total,
-      forma: items.length>1 ? `${items.length} tamaños distintos` : items[0].forma,
-      fichas: items.length>1 ? items.map(it=>it.fichas).join('+') : items[0].fichas,
-      medida: items.length>1 ? items.map(it=>it.medida).join(' / ') : items[0].medida };
-    return headers.map(h => `"${(resumen[h]??'').toString().replace(/"/g,'""')}"`).join(',');
+/* ===== Informe de ventas en Excel (Conde 2026-12-29) =====
+   Módulo (b2c_pedidos aprobados) + bot de WhatsApp (pedidos aprobados a Kanban, endpoint /api/pedidos/ventas del bot).
+   Una fila por tamaño; "Total del pedido" solo en la primera fila de cada pedido (así la columna suma bien).
+   "Revisar" marca el mismo celular con el mismo número de fichas en dos pedidos a 15 días o menos (posible venta doble). */
+let infXlsxPromesa = null;
+function infCargarXlsx(){
+  if(window.XLSX) return Promise.resolve();
+  if(!infXlsxPromesa) infXlsxPromesa = new Promise((ok, mal) => {
+    const sc = document.createElement('script');
+    sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+    sc.onload = () => ok(); sc.onerror = () => { infXlsxPromesa = null; mal(new Error('No se pudo cargar el generador de Excel (revisa internet)')); };
+    document.head.appendChild(sc);
   });
-  const csv = headers.join(',') + '\n' + rows.join('\n');
-  const blob = new Blob([csv], {type:'text/csv;charset=utf-8;'});
-  const link = document.createElement('a');
-  link.href = URL.createObjectURL(blob);
-  link.download = 'ventas_b2c_rompecabezas.csv';
-  link.click();
-});
+  return infXlsxPromesa;
+}
+const infDiaBogota = iso => { const t = Date.parse(iso); return isFinite(t) ? new Date(t - 5*3600e3).toISOString().slice(0,10) : ''; };
+const infCel10 = c => String(c || '').replace(/\D/g, '').slice(-10);
+function infCelTexto(c){
+  const d = String(c || '').replace(/\D/g, '');
+  if(!d) return '';
+  const loc = d.length === 12 && d.startsWith('57') ? d.slice(2) : d;
+  return loc.length === 10 ? loc.replace(/^(\d{3})(\d{3})(\d{4})$/, '$1 $2 $3') : '+' + d;
+}
+function infForma(linea, forma){
+  if(linea !== 'laser') return 'Troquel rectangular';
+  if(LASER_FORMAS[forma]) return LASER_FORMAS[forma].label;
+  return forma ? forma.charAt(0).toUpperCase() + forma.slice(1) : '';
+}
+async function infVentasBot(desde, hasta){
+  const url = (localStorage.getItem('tactical_botwa_url')||'').trim().replace(/\/$/,''), key = (localStorage.getItem('tactical_botwa_key')||'').trim();
+  if(!url || !key) throw new Error('falta la conexión con el bot en este equipo (en el Hub › Bot WhatsApp, URL y clave)');
+  const res = await fetch(`${url}/api/pedidos/ventas?desde=${desde}&hasta=${hasta}`, { headers: { 'x-api-key': key } });
+  if(!res.ok) throw new Error('el bot respondió HTTP ' + res.status);
+  return res.json();
+}
+async function descargarInformeVentas(){
+  const desde = document.getElementById('infDesde').value, hasta = document.getElementById('infHasta').value;
+  const est = document.getElementById('infEstado'), btn = document.getElementById('btnInformeExcel');
+  if(!desde || !hasta || desde > hasta){ tacticalAviso('Elige un rango de fechas válido (Desde no puede ser después de Hasta).'); return; }
+  btn.disabled = true; est.textContent = 'Preparando el informe...';
+  try{
+    await infCargarXlsx();
+    // 1) Pedidos del módulo
+    const pedidos = [];
+    for(const p of dbVentas().filter(x => x.estado === 'aprobado')){
+      const dia = infDiaBogota(p.fechaAprobado || p.fecha);
+      if(!dia || dia < desde || dia > hasta) continue;
+      pedidos.push({ dia, origen: 'Montajes Rompecabezas', nombre: p.nombre || '', cel: p.cel || '', comercial: p.vendedor || '', total: Number(p.total) || 0,
+        items: pedidoItems(p).map(it => ({ linea: it.linea, forma: it.forma, medida: it.medida, fichas: it.fichas, cantidad: Number(it.cantidad) || 0,
+          unit: Number(it.precioUnitario) || 0, sub: Number(it.total) || (Number(it.precioUnitario) || 0) * (Number(it.cantidad) || 0) })) });
+    }
+    // 2) Pedidos del bot
+    let avisoBot = '';
+    try{
+      for(const v of await infVentasBot(desde, hasta)){
+        pedidos.push({ dia: v.dia, origen: 'Bot WhatsApp', nombre: v.nombre, cel: v.celular || '', comercial: v.manual ? (v.creadoPor || 'Asesor') : 'Bot', total: Number(v.total) || 0,
+          items: v.items.map(it => ({ linea: v.linea, forma: it.forma, medida: it.medida, fichas: it.fichas, cantidad: Number(it.cantidad) || 0,
+            unit: Number(it.precioUnitario) || 0, sub: (Number(it.precioUnitario) || 0) * (Number(it.cantidad) || 0) })) });
+      }
+    }catch(e){ avisoBot = 'No se incluyeron las ventas del bot: ' + e.message + '.'; }
+    pedidos.sort((a, b) => a.dia.localeCompare(b.dia));
+    if(!pedidos.length){ est.textContent = (avisoBot ? avisoBot + ' ' : '') + 'No hay ventas aprobadas en ese rango.'; return; }
+    // 3) Posibles ventas dobles (mismo celular y mismas fichas a 15 días o menos, en pedidos distintos)
+    const revisar = new Map();
+    pedidos.forEach((a, i) => pedidos.forEach((b, j) => {
+      if(j <= i || !infCel10(a.cel) || infCel10(a.cel) !== infCel10(b.cel)) return;
+      if(Math.abs(Date.parse(a.dia) - Date.parse(b.dia)) > 15*864e5) return;
+      if(!a.items.some(x => b.items.some(y => String(x.fichas) === String(y.fichas)))) return;
+      revisar.set(a, `Revisar: mismo celular y fichas el ${b.dia} (${b.origen})`);
+      revisar.set(b, `Revisar: mismo celular y fichas el ${a.dia} (${a.origen})`);
+    }));
+    // 4) Hoja "Ventas"
+    const enc = ['Fecha', 'Origen', 'Cliente', 'Celular', 'Línea', 'Forma', 'Tamaño (cm)', 'Fichas', 'Cantidad', 'Precio unitario', 'Subtotal', 'Total del pedido', 'Comercial', 'Revisar'];
+    const filas = [enc];
+    let sumCant = 0, sumSub = 0, sumTot = 0;
+    for(const p of pedidos){
+      p.items.forEach((it, k) => {
+        filas.push([p.dia, p.origen, p.nombre, infCelTexto(p.cel), it.linea === 'laser' ? 'Láser' : 'Troquel', infForma(it.linea, it.forma), it.medida || '', Number(it.fichas) || '',
+          it.cantidad, it.unit || '', it.sub || '', k === 0 ? p.total : '', p.comercial, k === 0 ? (revisar.get(p) || '') : '']);
+        sumCant += it.cantidad; sumSub += it.sub;
+      });
+      sumTot += p.total;
+    }
+    filas.push([]);
+    filas.push(['TOTAL', pedidos.length + ' pedido(s)', '', '', '', '', '', '', sumCant, '', sumSub, sumTot, '', '']);
+    const ws = XLSX.utils.aoa_to_sheet(filas);
+    const fmtPesos = '"$"#,##0';
+    for(let r = 1; r < filas.length; r++) for(const c of [9, 10, 11]){ const ref = XLSX.utils.encode_cell({r, c}); if(ws[ref] && typeof ws[ref].v === 'number') ws[ref].z = fmtPesos; }
+    ws['!cols'] = [11, 20, 28, 14, 8, 18, 12, 8, 9, 14, 14, 15, 14, 44].map(w => ({ wch: w }));
+    ws['!autofilter'] = { ref: XLSX.utils.encode_range({ s: {r:0, c:0}, e: {r: filas.length - 3, c: enc.length - 1} }) };
+    // 5) Hoja "Por tamaño"
+    const porTam = {};
+    for(const p of pedidos) for(const it of p.items){
+      const k = `${infForma(it.linea, it.forma)}|${it.medida || ''}|${it.fichas || ''}`;
+      (porTam[k] = porTam[k] || { cant: 0, sub: 0 }); porTam[k].cant += it.cantidad; porTam[k].sub += it.sub;
+    }
+    const filas2 = [['Forma', 'Tamaño (cm)', 'Fichas', 'Rompecabezas vendidos', 'Subtotal']].concat(
+      Object.entries(porTam).sort((a, b) => b[1].cant - a[1].cant).map(([k, v]) => { const [f, m, fi] = k.split('|'); return [f, m, Number(fi) || fi, v.cant, v.sub]; }));
+    const ws2 = XLSX.utils.aoa_to_sheet(filas2);
+    for(let r = 1; r < filas2.length; r++){ const ref = XLSX.utils.encode_cell({r, c: 4}); if(ws2[ref]) ws2[ref].z = fmtPesos; }
+    ws2['!cols'] = [18, 12, 8, 20, 14].map(w => ({ wch: w }));
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Ventas');
+    XLSX.utils.book_append_sheet(wb, ws2, 'Por tamaño');
+    XLSX.writeFile(wb, `ventas_rompecabezas_${desde}_a_${hasta}.xlsx`);
+    est.textContent = `Listo: ${pedidos.length} pedido(s), ${sumCant} rompecabezas.` + (revisar.size ? ` ${revisar.size} pedido(s) marcados para revisar (posible venta doble).` : '') + (avisoBot ? ' ⚠️ ' + avisoBot : '');
+  }catch(e){
+    est.textContent = ''; tacticalAviso('No se pudo generar el informe: ' + e.message);
+  }finally{ btn.disabled = false; }
+}
+document.getElementById('btnInformeExcel').addEventListener('click', descargarInformeVentas);
 
 /* =====================  INIT  ===================== */
 buildFormaButtons();
@@ -1603,6 +1705,12 @@ window.tacticalOnLogin = async function(){
   // Conde 2026-08-23: "Buscar/Aprobar Pedidos" y "Reporte de Ventas" son funciones comerciales/
   // financieras (ver quién pagó, cuánto se ha vendido) -- diseño y producción entran a este módulo
   // solo para armar montajes (pestaña 1), no deberían ver esas 2 pestañas.
+  if(rolActual === 'administrador'){
+    const hoy = new Date(Date.now() - 5*3600e3).toISOString().slice(0,10);
+    document.getElementById('infDesde').value = hoy.slice(0,8) + '01';
+    document.getElementById('infHasta').value = hoy;
+    document.getElementById('boxInformeVentas').style.display = '';
+  }
   if(!['administrador','comercial'].includes(rolActual)){
     const btnBuscar = document.querySelector('nav.tabs button[data-tab="buscar"]');
     const btnReportes = document.querySelector('nav.tabs button[data-tab="reportes"]');
